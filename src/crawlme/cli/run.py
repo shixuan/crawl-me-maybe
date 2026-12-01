@@ -12,7 +12,7 @@ from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
-from crawlme.platforms import ADAPTERS, FEEDS
+from crawlme.platforms import ADAPTERS, FEEDS, session_command
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
@@ -170,7 +170,7 @@ def _check_session(args: argparse.Namespace, paths: list[str]) -> None:
         f"crawling {walled} needs a session.\n"
         "  Without one this is a logged-out visitor, and a login-walled\n"
         "  platform answers with its login page, not with nothing.\n"
-        f"  Make one with:  crawl session ./{walled}-session.json --feed {walled}"
+        f"  Make one with:  {session_command(walled)}"
     )
 
 

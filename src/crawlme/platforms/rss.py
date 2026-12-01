@@ -14,6 +14,7 @@ from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
 from crawlme.platforms.base import FeedDependencyError
 from crawlme.platforms.models import FeedItem, Listing, PageProblem
+from crawlme.platforms import requires_session
 
 logger = logging.getLogger(__name__)
 
@@ -27,7 +28,7 @@ DOMAIN = ""
 SCROLLS = 0
 
 # A feed is served to anyone; nothing here is behind a login.
-NEEDS_SESSION = False
+NEEDS_SESSION = requires_session(PLATFORM)
 
 # A feed is markup already.
 NEEDS_RENDERING = False

@@ -16,11 +16,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-SOURCES = {
-    "RSS feeds": ("rss",),
-    "Reddit": ("browser",),
-    "Instagram": ("browser",),
-}
+# Setup also runs before the project is installed.
+sys.path.insert(0, str(ROOT / "src"))
+from crawlme.platforms import SOURCES, session_command  # noqa: E402
+
+sys.path.pop(0)
+
 COMPONENTS = {"rss": "RSS feed parser", "browser": "Playwright and the Chromium browser"}
 
 
@@ -144,11 +145,11 @@ def main() -> None:
     print("Web pages are included. Select any extras below. Shared tools are installed once.")
     options = {str(i): name for i, name in enumerate(SOURCES, start=1)}
     for number, name in options.items():
-        components = ", ".join(COMPONENTS[extra] for extra in SOURCES[name])
-        option(number, f"{name} (installs {components})")
+        components = ", ".join(COMPONENTS[extra] for extra in SOURCES[name]["extras"])
+        option(number, f"{SOURCES[name]['label']} (installs {components})")
     selected = choose("Enter numbers separated by commas or spaces, or press Enter for web pages only", options, "", multiple=True)
     sources = [options[number] for number in selected]
-    extras = sorted({extra for source in sources for extra in SOURCES[source]})
+    extras = sorted({extra for source in sources for extra in SOURCES[source]["extras"]})
     settings = model_settings()
     package = ".[" + ",".join(extras) + "]" if extras else "."
     if not Path(python).exists():
@@ -188,19 +189,15 @@ def main() -> None:
 
 
 def session_help(sources: list[str], binaries: Path) -> None:
-    sessions = {
-        "Instagram": ("ig-session.json", "required"),
-        "Reddit": ("reddit-session.json", "optional"),
-    }
-    platforms = [source for source in sources if source in sessions]
+    platforms = [source for source in sources if "session" in SOURCES[source]]
     if not platforms:
         return
     section("Save a login session")
     crawl = binaries / ("crawl.exe" if os.name == "nt" else "crawl")
     for source in platforms:
-        filename, requirement = sessions[source]
-        print(f"{source} ({requirement}) — run from the project folder:")
-        print(accent(f"  {crawl} session ./{filename} --feed {source.lower()}"))
+        config = SOURCES[source]
+        print(f"{config['label']} ({config['session']['requirement']}) — run from the project folder:")
+        print(accent("  " + session_command(source, executable=str(crawl))))
     print("Log in in the browser that opens, then press Enter in the terminal.")
     print("Keep the browser open until you see 'saved'.")
     print("If login or export fails, follow the manual browser guide:", accent("docs/cdp-session.md"))

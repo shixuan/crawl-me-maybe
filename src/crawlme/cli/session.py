@@ -14,7 +14,7 @@ from typing import Any, cast
 from urllib.parse import urlsplit
 
 from crawlme.errors import Error, Kind
-from crawlme.platforms import FEEDS
+from crawlme.platforms import FEEDS, SOURCES
 
 # How often to ask whether the login window is still there.
 _CLOSE_POLL_SECONDS = 0.5
@@ -204,8 +204,8 @@ def add_arguments(sub: Any) -> None:
     """Register the session subcommand on the top-level parser."""
     p = sub.add_parser("session", help="Log in through a browser and save the session for later runs")
     p.add_argument("path", help="Where to write the session file, e.g. ./session.json")
-    platforms = sorted(FEEDS)
-    p.add_argument("--feed", choices=platforms, default=platforms[0], help="Which platform")
+    platforms = sorted(name for name, source in SOURCES.items() if "session" in source)
+    p.add_argument("--feed", choices=platforms, default="instagram", help="Which platform")
     p.add_argument(
         "--cdp-url", help="Connect to an existing Chrome/Edge debugging endpoint, e.g. http://127.0.0.1:9222"
     )

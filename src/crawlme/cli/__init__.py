@@ -18,6 +18,7 @@ from crawlme.cli.run import cmd_run
 from crawlme.errors import Error
 from crawlme.llm import close_litellm_clients
 from crawlme.logging.config import write_report
+from crawlme.platforms import FEEDS
 
 
 def main() -> None:
@@ -114,7 +115,7 @@ def main() -> None:
     )
     run_p.add_argument(
         "--platform",
-        help="Comma-separated platforms to search without seeds (instagram, reddit). "
+        help=f"Comma-separated platforms to search without seeds ({', '.join(sorted(FEEDS))}). "
         "Enables seed expansion; supplied seeds take precedence",
     )
     run_p.add_argument("--enhance-seeds", dest="expand_seeds", action="store_true", help=argparse.SUPPRESS)
