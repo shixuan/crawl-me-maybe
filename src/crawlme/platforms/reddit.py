@@ -13,8 +13,8 @@ from bs4 import BeautifulSoup
 
 from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
-from crawlme.platforms.models import FeedItem, Listing, PageProblem
 from crawlme.platforms import requires_session
+from crawlme.platforms.models import FeedItem, Listing, PageProblem
 
 logger = logging.getLogger(__name__)
 

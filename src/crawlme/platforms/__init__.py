@@ -13,8 +13,16 @@ if TYPE_CHECKING:
     ADAPTERS: tuple[FeedAdapter, ...]
 
 __all__ = [
-    "ADAPTERS", "FEEDS", "SOURCES", "FeedAdapter", "FeedItem", "Listing", "PageProblem",
-    "requires_session", "session_command", "session_path",
+    "ADAPTERS",
+    "FEEDS",
+    "SOURCES",
+    "FeedAdapter",
+    "FeedItem",
+    "Listing",
+    "PageProblem",
+    "requires_session",
+    "session_command",
+    "session_path",
 ]
 
 

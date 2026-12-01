@@ -12,9 +12,9 @@ from typing import Any
 
 from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
+from crawlme.platforms import requires_session
 from crawlme.platforms.base import FeedDependencyError
 from crawlme.platforms.models import FeedItem, Listing, PageProblem
-from crawlme.platforms import requires_session
 
 logger = logging.getLogger(__name__)
 

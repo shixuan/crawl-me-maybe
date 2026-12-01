@@ -20,9 +20,7 @@ class SourceConfig(Source, total=False):
     session: Session
 
 
-SOURCES: dict[str, SourceConfig] = json.loads(
-    Path(__file__).with_name("meta.json").read_text(encoding="utf-8")
-)
+SOURCES: dict[str, SourceConfig] = json.loads(Path(__file__).with_name("meta.json").read_text(encoding="utf-8"))
 
 
 def requires_session(platform: str) -> bool:
