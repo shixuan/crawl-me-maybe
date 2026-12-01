@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Collection
 from pathlib import Path
 
@@ -60,7 +61,7 @@ def choose(prompt: str, valid: Collection[str], default: str, multiple: bool = F
 
 def model_settings() -> dict[str, str]:
     existing = Path(".env").exists()
-    section("2/2  AI model")
+    section("1/2  AI model")
     print("Connect a model to rank and analyze pages. Settings are saved in .env.")
     option("1", "OpenAI (requires an API key)")
     option("2", "Another provider (requires an API URL and model name)")
@@ -81,6 +82,44 @@ def model_settings() -> dict[str, str]:
     while choice == "1" and not key:
         key = getpass.getpass("OpenAI requires an API key. Paste it here: ")
     return {"LLM_BASE_URL": url, "LLM_MODEL": model, "LLM_API_KEY": key}
+
+
+def save_model_settings(settings: dict[str, str]) -> None:
+    path = Path(".env")
+    if path.exists() and not settings:
+        return
+    template = path if path.exists() else Path(".env.example")
+    text = template.read_text(encoding="utf-8")
+    # Consume quoted multiline values as one assignment so their contents stay intact.
+    assignment = re.compile(
+        r"""^([ \t]*(?:export[ \t]+)?(?:'([^'\n]+)'|([\w.\-]+))[ \t]*=[ \t]*)"""
+        r"""('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^\n]*)""", re.MULTILINE
+    )
+    values = {key: "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'" for key, value in settings.items()}
+    seen = set()
+
+    def replace(match: re.Match[str]) -> str:
+        key = match[2] or match[3]
+        if key not in values:
+            return match[0]
+        seen.add(key)
+        return match[1] + values[key]
+
+    text = assignment.sub(replace, text)
+    for key, value in values.items():
+        if key not in seen:
+            if text and not text.endswith("\n"):
+                text += "\n"
+            text += f"{key}={value}\n"
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(tmp.name)
+    try:
+        with tmp:
+            tmp.write(text)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+    print("Saved .env.")
 
 
 def dependencies_ready(extras: list[str]) -> bool:
@@ -127,6 +166,8 @@ def main() -> None:
     if sys.version_info < (3, 10):
         sys.exit(f"Found Python {platform.python_version()}. Install Python 3.10 or later, then run this script with it.")
     os.chdir(ROOT)
+    print(accent("╭──────────────────────╮\n│ Crawl Me Maybe setup │\n╰──────────────────────╯"))
+    save_model_settings(model_settings())
     binaries = Path(".venv/Scripts" if os.name == "nt" else ".venv/bin")
     python = str(binaries / ("python.exe" if os.name == "nt" else "python"))
     if os.path.lexists(".venv"):
@@ -140,8 +181,7 @@ def main() -> None:
         if (major, minor) < (3, 10):
             sys.exit(f".venv uses Python {major}.{minor}. Rename .venv as a backup, "
                      "then rerun setup with Python 3.10+.")
-    print(accent("╭──────────────────────╮\n│ Crawl Me Maybe setup │\n╰──────────────────────╯"))
-    section("1/2  Optional sources")
+    section("2/2  Optional sources")
     print("Web pages are included. Select any extras below. Shared tools are installed once.")
     options = {str(i): name for i, name in enumerate(SOURCES, start=1)}
     for number, name in options.items():
@@ -150,7 +190,6 @@ def main() -> None:
     selected = choose("Enter numbers separated by commas or spaces, or press Enter for web pages only", options, "", multiple=True)
     sources = [options[number] for number in selected]
     extras = sorted({extra for source in sources for extra in SOURCES[source]["extras"]})
-    settings = model_settings()
     package = ".[" + ",".join(extras) + "]" if extras else "."
     if not Path(python).exists():
         install_step([sys.executable, "-m", "venv", ".venv"], "Creating .venv",
@@ -172,18 +211,6 @@ def main() -> None:
         install_step([python, "-m", "playwright", "install", "chromium"], "Chromium installation",
                      "See the Playwright error above. If your OS is unsupported, use a supported system "
                      "or omit sources that require Chromium.")
-    if not Path(".env").exists():
-        shutil.copyfile(".env.example", ".env")
-        print("Created .env from .env.example.")
-    if settings:
-        # Use the installed dotenv parser to preserve unrelated entries. Keep secrets off argv.
-        writer = (
-            "import json, sys\nfrom dotenv import set_key\n"
-            "for key, value in json.load(sys.stdin).items():\n"
-            "    set_key('.env', key, value)"
-        )
-        subprocess.run([python, "-c", writer], input=json.dumps(settings), text=True, check=True)
-        print("Saved your model settings in .env.")
     print(accent("✓ Setup complete."))
     session_help(sources, binaries)
 
