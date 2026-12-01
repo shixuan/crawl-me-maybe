@@ -1,0 +1,25 @@
+.env
+.venv
+.venv-bare
+__pycache__/
+*.pyc
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+dist/
+*.egg-info/
+.playwright/
+results/*
+.coverage
+coverage.xml
+htmlcov/
+docs/*
+!docs/arch.md
+!docs/engine.md
+!docs/cdp-session.md
+!docs/CHANGELOG.md
+
+# Browser sessions: real login cookies, never commit
+*session*.json
+*cookies*.json
+.auth/
