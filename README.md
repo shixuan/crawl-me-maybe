@@ -17,7 +17,9 @@ Currently supported sources include Instagram, Reddit, websites, and RSS feeds.
 
 ## Install
 
-Requires Python 3.10 or later. From this checkout:
+Requires Python 3.10 or later. For guided setup, run `python3 scripts/wizard.py` from this checkout.
+
+For manual setup:
 
 ```bash
 pip install -e .
