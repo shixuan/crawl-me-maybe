@@ -13,6 +13,7 @@ import sys
 import tempfile
 from collections.abc import Collection
 from pathlib import Path
+from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -59,28 +60,92 @@ def choose(prompt: str, valid: Collection[str], default: str, multiple: bool = F
         print("Choose from " + ", ".join(valid))
 
 
+# These hosted providers accept one key and have a default API base in LiteLLM.
+KEY_PROVIDERS = ("openai", "anthropic", "deepseek", "gemini", "groq", "mistral", "openrouter", "xai")
+CATALOG_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+
+
+def chat_models() -> dict[str, list[str]]:
+    filename = "site-packages/litellm/model_prices_and_context_window_backup.json"
+    venv = ROOT / ".venv"
+    local = next(venv.glob(f"lib/python*/{filename}"), venv / "Lib" / filename)
+    try:
+        if local.is_file():
+            catalog = json.loads(local.read_text(encoding="utf-8"))
+        else:
+            with urlopen(CATALOG_URL, timeout=5) as response:
+                catalog = json.load(response)
+    except (OSError, ValueError):
+        return {}
+    models: dict[str, set[str]] = {}
+    if isinstance(catalog, dict):
+        for model_id, info in catalog.items():
+            if not isinstance(info, dict) or info.get("mode") != "chat":
+                continue
+            provider = info.get("litellm_provider")
+            if provider in KEY_PROVIDERS:
+                models.setdefault(provider, set()).add(model_id.removeprefix(provider + "/"))
+    return {provider: sorted(models[provider]) for provider in KEY_PROVIDERS if provider in models}
+
+
+def select_model(provider: str, models: list[str]) -> str:
+    visible = models
+    while True:
+        for i, model in enumerate(visible, 1):
+            option(str(i), model)
+        option("0", "Enter model ID manually")
+        answer = input("Model number or search text (Enter to clear filter): ").strip()
+        if answer == "0":
+            name = ""
+            while not name:
+                name = input("Model ID: ").strip()
+            return provider + "/" + name.removeprefix(provider + "/")
+        if answer.isdecimal():
+            index = int(answer) - 1
+            if 0 <= index < len(visible):
+                return provider + "/" + visible[index]
+            print("Choose a listed number.")
+            continue
+        visible = [model for model in models if answer.casefold() in model.casefold()]
+        if not visible:
+            print("No matching models. Try another search.")
+
+
 def model_settings() -> dict[str, str]:
     existing = Path(".env").exists()
     section("1/2  AI model")
-    print("Connect a model to rank and analyze pages. Settings are saved in .env.")
-    option("1", "OpenAI (requires an API key)")
-    option("2", "Another provider (requires an API URL and model name)")
+    option("1", "Choose a provider and model")
+    option("2", "Custom endpoint or model ID")
     option("3", "Skip model setup")
     if existing:
         option("4", "Keep existing settings")
     choice, = choose("Choice", list("1234" if existing else "123"), "4" if existing else "1")
     if choice in ("3", "4"):
         return {}
+
     url = model = ""
-    if choice == "2":
-        while not url:
-            url = input("Provider API base URL: ").strip()
+    if choice == "1":
+        catalog = chat_models()
+        if catalog:
+            providers = list(catalog)
+            for i, provider in enumerate(providers, 1):
+                option(str(i), provider)
+            option("0", "Custom endpoint or model ID")
+            number, = choose("Provider", [str(i) for i in range(len(providers) + 1)], "1")
+            if number != "0":
+                provider = providers[int(number) - 1]
+                model = select_model(provider, catalog[provider])
+        else:
+            print("Model catalog unavailable. Enter your connection settings manually.")
+    if model:
+        key = ""
+        while not key:
+            key = getpass.getpass("Provider API key (hidden): ")
+    else:
+        url = input("API base URL (Enter for the provider default): ").strip()
         while not model:
-            model = input("Model name: ").strip()
-    prompt = "OpenAI API key (hidden): " if choice == "1" else "Service API key (hidden, Enter to skip): "
-    key = getpass.getpass(prompt)
-    while choice == "1" and not key:
-        key = getpass.getpass("OpenAI requires an API key. Paste it here: ")
+            model = input("LiteLLM model ID (e.g. openai/gpt-4o-mini): ").strip()
+        key = getpass.getpass("Service API key (hidden, Enter to skip): ")
     return {"LLM_BASE_URL": url, "LLM_MODEL": model, "LLM_API_KEY": key}
 
 
