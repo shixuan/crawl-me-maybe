@@ -13,6 +13,7 @@ from bs4 import BeautifulSoup
 
 from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
+from crawlme.platforms import requires_session
 from crawlme.platforms.models import FeedItem, Listing, PageProblem
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,7 @@ DOMAIN = "reddit.com"
 SCROLLS = 2
 
 # Reading is open: no account, no session.
-NEEDS_SESSION = False
+NEEDS_SESSION = requires_session(PLATFORM)
 
 # But not without a browser: plain HTTP gets an 8KB shell.
 NEEDS_RENDERING = True

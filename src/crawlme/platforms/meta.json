@@ -1,0 +1,13 @@
+{
+  "rss": {"label": "RSS feeds", "extras": ["rss"]},
+  "reddit": {
+    "label": "Reddit",
+    "extras": ["browser"],
+    "session": {"requirement": "optional", "filename": "reddit-session.json"}
+  },
+  "instagram": {
+    "label": "Instagram",
+    "extras": ["browser"],
+    "session": {"requirement": "required", "filename": "ig-session.json"}
+  }
+}

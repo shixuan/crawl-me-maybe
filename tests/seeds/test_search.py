@@ -131,7 +131,7 @@ async def test_missing_session_warns_only_for_selected_platforms(tmp_path, caplo
     warnings = [record.getMessage() for record in caplog.records if "no session file found" in record.getMessage()]
     assert len(warnings) == int(warns)
     if warns:
-        assert "crawl session ./instagram-session.json --feed instagram" in warnings[0]
+        assert "crawl session ./ig-session.json --feed instagram" in warnings[0]
     if not seeds and platforms == ["instagram"]:
         client.chat.assert_not_awaited()
 

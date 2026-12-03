@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from crawlme import prompts
 from crawlme.llm import Client, RemoteError
+from crawlme.platforms import session_command, session_path
 
 if TYPE_CHECKING:
     from crawlme.digest.fetcher.base import Fetcher
@@ -157,16 +158,15 @@ class SeedSearch:
                 if not adapter.NEEDS_SESSION:
                     available.append(adapter)
                     continue
-                path = shlex.quote(self._missing_session or f"./{adapter.PLATFORM}-session.json")
+                path = self._missing_session or session_path(adapter.PLATFORM)
                 logger.warning(
                     "%s search unavailable: no session file found. "
-                    "Create one with: crawl session %s --feed %s\n"
+                    "Create one with: %s\n"
                     "Log in in the browser, then rerun with --session %s. "
                     "Continuing without this platform's search; source proposals remain available as fallback.",
                     adapter.PLATFORM,
-                    path,
-                    adapter.PLATFORM,
-                    path,
+                    session_command(adapter.PLATFORM, path),
+                    shlex.quote(path),
                 )
             adapters = available
         return adapters

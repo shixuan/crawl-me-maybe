@@ -14,6 +14,7 @@ from bs4 import BeautifulSoup
 
 from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
+from crawlme.platforms import requires_session
 from crawlme.platforms.models import FeedItem, Listing, PageProblem
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,7 @@ SCROLLS = 4
 
 # Nothing here is readable logged out: the platform answers a stranger
 # with its login page, whatever was asked for.
-NEEDS_SESSION = True
+NEEDS_SESSION = requires_session(PLATFORM)
 
 # A timeline is built by script, not served as markup.
 NEEDS_RENDERING = True
