@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.8.3](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.2...v0.8.3) (2026-12-03)
+
+
+### Features
+
+* **wizard:** select models from the LiteLLM catalog ([4270ebb](https://github.com/shixuan/crawl-me-maybe/commit/4270ebb1cf2bde5f6ff48d305f4dd55d503c0e82))
+
+
+### Fixes
+
+* **ci:** lint ([39dcbfe](https://github.com/shixuan/crawl-me-maybe/commit/39dcbfeee90e6a6e6a7c8705df7342a07a591956))
+* **wizard:** save settings before install ([6d777a6](https://github.com/shixuan/crawl-me-maybe/commit/6d777a6dca9902067d9488a1842f964a85572a71))
+
+
+### Changed
+
+* **platforms:** share session metadata ([3f4467a](https://github.com/shixuan/crawl-me-maybe/commit/3f4467aa096c6992315cc31ba7f5a5581ef2daab))
+
+
+### Chores
+
+* add setup wizard ([3abc939](https://github.com/shixuan/crawl-me-maybe/commit/3abc939d24d997d67b135cf6ed4b15fed881d7bc))
+
 ## [0.8.2](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.1...v0.8.2) (2026-11-25)
 
 
