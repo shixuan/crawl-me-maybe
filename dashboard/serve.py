@@ -102,6 +102,7 @@ def _results(results_dir: Path, run: str, goal_id: str | None = None) -> dict[st
                 {
                     "analysis_id": a.get("analysis_id", a["url_key"]),
                     "item_id": a["item_id"],
+                    "source_urls": [s["url"] for s in json.loads(a.get("sources_json") or "[]") if s.get("url")],
                     "evidence": json.loads(a.get("evidence_json") or "[]"),
                     "url": url.get("canonical", ""),
                     "host": url.get("domain", ""),

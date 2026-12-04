@@ -40,6 +40,15 @@
         <input id="q" class="search" type="search" placeholder="search titles, summaries, fields and page text" autocomplete="off">
       </div>
 
+      <div id="comparison" class="filter-row" hidden>
+        <button id="choose-baseline" type="button" class="select" aria-haspopup="dialog">Compare with…</button>
+        <span id="baseline-name" class="field-label run-id"></span>
+        <label class="field"><span class="field-label">only new sources</span>
+          <input id="new-only" type="checkbox" disabled>
+        </label>
+        <span id="source-count" class="tally" role="status"></span>
+      </div>
+
       <div class="filter-row" id="chips"></div>
       <div class="filter-row" id="when-chips"></div>
 
@@ -80,6 +89,14 @@
   </section>
 
 </main>
+
+<dialog id="compare-dialog" aria-labelledby="compare-title">
+  <header><h2 id="compare-title" class="card-title">Compare with</h2>
+    <form method="dialog"><button class="select" aria-label="Close">×</button></form>
+  </header>
+  <div id="baseline-list"></div>
+  <button id="clear-baseline" class="select" type="button" hidden>Clear comparison</button>
+</dialog>
 
 <script src="select.js"></script>
 <script src="app.js"></script>

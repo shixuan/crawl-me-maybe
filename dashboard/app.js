@@ -7,6 +7,8 @@ const ANY_FIELD = " any"; // same trick: cannot collide with a real field
 
 const state = {
   runs: [],
+  baselineUrls: null,
+  newOnly: false,
   run: null,
   goalId: null,
   rows: [],
@@ -113,8 +115,16 @@ function withinHorizon(r, horizon) {
     (r.members || [r]).some(m => !m.starts_on || m.starts_on <= horizon);
 }
 
+function sourceUrls(row) {
+  return row.source_urls?.length ? row.source_urls : row.url ? [row.url] : [];
+}
+
 function groupedRows() {
-  const byId = new Map(state.rows.map(r => [r.item_id || r.analysis_id, r]));
+  const filtered = state.newOnly && state.baselineUrls;
+  const rows = filtered
+    ? state.rows.filter(row => sourceUrls(row).some(url => !state.baselineUrls.has(url)))
+    : state.rows;
+  const byId = new Map(rows.map(r => [r.item_id || r.analysis_id, r]));
   const assigned = new Set();
   const groups = [];
   for (const g of state.groups) {
@@ -128,7 +138,7 @@ function groupedRows() {
       ends_on: members.every(m => m.ends_on === members[0].ends_on) ? members[0].ends_on : "",
     });
   }
-  return [...groups, ...state.rows.filter(r => !assigned.has(r.item_id || r.analysis_id))];
+  return [...groups, ...rows.filter(r => !assigned.has(r.item_id || r.analysis_id))];
 }
 
 function valueOf(field) {
@@ -154,6 +164,7 @@ function renderRuns() {
     b.type = "button";
     b.setAttribute("aria-current", String(r.run === state.run));
     b.innerHTML = `<span class="run-when">${when(r.started)}</span>
+      <span class="run-sub run-id">${escape(r.task_id || r.run)}</span>
       <span class="run-sub">${r.analyses} analysed &middot; ${r.pages} pages</span>`;
     b.title = r.prompt || r.run;
     b.onclick = () => loadRun(r.run);
@@ -312,6 +323,7 @@ function card(r) {
   if (group === "over") el.className += " result-ended";
   const mark = group === "later" ? WHEN_LABELS[group] : "";
   const runs = runsFor(r);
+  const newUrls = state.baselineUrls ? sourceUrls(r).filter(url => !state.baselineUrls.has(url)) : [];
   const subtitle = r.title && r.title !== headline ? r.title : "";
 
   el.innerHTML = `
@@ -326,6 +338,7 @@ function card(r) {
       ${r.published_at ? `<span>published ${escape(when(r.published_at))}</span>` : ""}
       ${runs ? `<span class="when-range">${escape(runs)}</span>` : ""}
     </p>
+    ${newUrls.length ? `<p class="result-sub">New source: ${[...new Set(newUrls)].map(escape).join(", ")}</p>` : ""}
     ${r.summary ? `<p class="summary">${escape(r.summary)}</p>` : ""}
     ${(r.evidence || []).length ? `<details class="source-evidence"><summary><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5" /></svg>Source evidence</summary>${r.evidence.map(q => `<div class="evidence">${escape(q)}</div>`).join("")}</details>` : ""}
     ${fields ? `<div class="fields">${fields}</div>` : ""}
@@ -400,10 +413,51 @@ function adopt(data) {
 
 let runRequest = null;
 
+let comparisonRequest = null;
+
+function resetComparison() {
+  comparisonRequest?.abort();
+  comparisonRequest = null;
+  state.baselineUrls = null;
+  state.newOnly = false;
+  $("#new-only").checked = false;
+  $("#new-only").disabled = true;
+  $("#source-count").textContent = "";
+  $("#baseline-name").textContent = "";
+}
+
+async function compareWith(run) {
+  resetComparison();
+  renderChips();
+  renderWhenChips();
+  renderCards();
+  $("#baseline-name").textContent = state.runs.find(r => r.run === run)?.task_id || run;
+  if (!run) return;
+  const request = new AbortController();
+  comparisonRequest = request;
+  $("#source-count").textContent = "Comparing…";
+  try {
+    const data = await api(`/api/run/${encodeURIComponent(run)}`, request.signal);
+    if (comparisonRequest !== request) return;
+    state.baselineUrls = new Set(data.rows.flatMap(sourceUrls));
+    const urls = new Set(state.rows.flatMap(sourceUrls).filter(url => !state.baselineUrls.has(url)));
+    $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
+    $("#new-only").disabled = false;
+    $("#new-only").checked = state.newOnly = true;
+    renderChips();
+    renderWhenChips();
+    renderCards();
+  } catch (e) {
+    if (comparisonRequest === request) $("#source-count").textContent = `Could not compare: ${e.message}`;
+  }
+}
+
 async function loadRun(run, goalId) {
   runRequest?.abort();
   const request = new AbortController();
   runRequest = request;
+  resetComparison();
+  $("#comparison").hidden = true;
   state.run = run;
   state.loading = true;
   state.error = "";
@@ -415,6 +469,8 @@ async function loadRun(run, goalId) {
     if (runRequest !== request) return;
     state.loading = false;
     adopt(data);
+    const candidates = state.runs.filter(r => r.run !== run);
+    $("#comparison").hidden = !candidates.length;
 
     // A replay analyses the same pages under a new goal, so one run can
     // hold several. Offered only when there is a choice to make.
@@ -438,6 +494,40 @@ async function loadRun(run, goalId) {
   }
 }
 
+function openComparison() {
+  const dialog = $("#compare-dialog");
+  const list = $("#baseline-list");
+  list.replaceChildren();
+  for (const r of state.runs.filter(candidate => candidate.run !== state.run)) {
+    const row = document.createElement("div");
+    row.className = "baseline-row";
+    const select = document.createElement("button");
+    select.type = "button";
+    select.className = "run baseline-choice";
+    select.innerHTML = `<span class="run-when">${escape(when(r.started))}</span><span class="run-sub run-id">${escape(r.task_id || r.run)}</span>`;
+    select.onclick = () => { dialog.close(); compareWith(r.run); };
+    row.append(select);
+    if (r.prompt) {
+      const info = document.createElement("button");
+      info.type = "button";
+      info.className = "select prompt-info";
+      info.textContent = "i";
+      info.setAttribute("aria-label", `Show prompt for ${r.task_id || r.run}`);
+      const prompt = document.createElement("div");
+      prompt.className = "baseline-prompt field-label";
+      prompt.setAttribute("role", "tooltip");
+      prompt.id = `prompt-${list.children.length}`;
+      prompt.textContent = r.prompt;
+      info.setAttribute("aria-describedby", prompt.id);
+      info.onclick = () => info.focus();
+      row.append(info, prompt);
+    }
+    list.append(row);
+  }
+  $("#clear-baseline").hidden = !$("#baseline-name").textContent;
+  dialog.showModal();
+}
+
 async function boot() {
   $("#q").oninput = (e) => { state.query = e.target.value; renderCards(); };
   $("#has-field").onchange = (e) => { state.hasField = e.target.value; renderCards(); };
@@ -445,6 +535,14 @@ async function boot() {
   // Moving the line only re-groups what is already here.
   $("#during").onchange = (e) => { state.during = e.target.value; renderWhenChips(); renderCards(); };
   $("#headline").onchange = (e) => { state.headline = e.target.value; renderCards(); };
+  $("#choose-baseline").onclick = openComparison;
+  $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
+  $("#new-only").onchange = e => {
+    state.newOnly = e.target.checked;
+    renderChips();
+    renderWhenChips();
+    renderCards();
+  };
   $("#only-with-results").onchange = renderRuns;
 
   const { runs } = await api("/api/runs");

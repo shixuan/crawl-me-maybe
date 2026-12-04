@@ -239,3 +239,17 @@ test('default filters show relevant results except past ones', () => {
   assert.equal(ui.state.whens.size, 0);
   assert.equal(ui.visible().length, 4);
 });
+
+test('new sources use attributed URLs, fall back to page URLs and keep repeated results', () => {
+  const ui = groupingApp();
+  ui.state.rows = [
+    {item_id: 'old', url: 'A'},
+    {item_id: 'one', url: 'A', source_urls: ['B', 'C']},
+    {item_id: 'two', url: 'C'},
+    {item_id: 'missing', url: ''},
+  ];
+  ui.state.groups = [{members: ['old', 'one'], overview: 'mixed'}];
+  ui.state.baselineUrls = new Set(['A', 'B']);
+  ui.state.newOnly = true;
+  assert.deepEqual(Array.from(ui.visible(), row => row.item_id), ['one', 'two']);
+});
