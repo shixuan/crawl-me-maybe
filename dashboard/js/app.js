@@ -1,9 +1,11 @@
+import "./select.js";
+import { createComparison } from "./comparison.js";
+import { TITLE_KEY, ANY_FIELD, groupedRows, visible, sourceUrls, headlineOf,
+  horizonISO, whenOf, withinHorizon, valueOf } from "./results.js";
+
 /* Render fields from the run's extraction spec and filter loaded results locally. */
 
 const $ = (sel) => document.querySelector(sel);
-
-const TITLE_KEY = " title"; // not a legal field name, so it cannot collide
-const ANY_FIELD = " any"; // same trick: cannot collide with a real field
 
 const state = {
   runs: [],
@@ -74,16 +76,6 @@ function when(iso) {
 
 const WHEN_LABELS = { open: "ongoing", later: "upcoming", undated: "validity unknown", over: "past" };
 
-function horizonISO() {
-  if (!state.during) return "";
-  const d = new Date();
-  d.setDate(d.getDate() + Number(state.during));
-  // Built from the local parts on purpose. toISOString would convert to
-  // UTC first, which moves the line a day for anyone west of it.
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 function day(iso) {
   const d = new Date(`${iso}T00:00:00`);
   return isNaN(d) ? iso : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -97,53 +89,6 @@ function runsFor(r) {
   if (r.ends_on) return `until ${day(r.ends_on)}`;
   if (r.starts_on) return `from ${day(r.starts_on)}`;
   return "";
-}
-
-function whenOf(r, horizon) {
-  if (r.members) {
-    const dates = r.members.map(m => whenOf(m, horizon));
-    if (dates.every(w => w === "over")) return "over";
-    if (dates.includes("open")) return "open";
-    if (dates.includes("undated")) return "undated";
-    return "later";
-  }
-  return r.when;
-}
-
-function withinHorizon(r, horizon) {
-  return !state.timeEnabled || !horizon ||
-    (r.members || [r]).some(m => !m.starts_on || m.starts_on <= horizon);
-}
-
-function sourceUrls(row) {
-  return row.source_urls?.length ? row.source_urls : row.url ? [row.url] : [];
-}
-
-function groupedRows() {
-  const filtered = state.newOnly && state.baselineUrls;
-  const rows = filtered
-    ? state.rows.filter(row => sourceUrls(row).some(url => !state.baselineUrls.has(url)))
-    : state.rows;
-  const byId = new Map(rows.map(r => [r.item_id || r.analysis_id, r]));
-  const assigned = new Set();
-  const groups = [];
-  for (const g of state.groups) {
-    const members = g.members.map(id => byId.get(id));
-    if (members.some(m => !m)) continue;
-    members.forEach(m => assigned.add(m.item_id || m.analysis_id));
-    if (members.length === 1) { groups.push(members[0]); continue; }
-    groups.push({
-      members, title: g.overview, summary: g.overview, classification: "RELEVANT",
-      published_at: members.map(m => m.published_at || "").sort().at(-1),
-      ends_on: members.every(m => m.ends_on === members[0].ends_on) ? members[0].ends_on : "",
-    });
-  }
-  return [...groups, ...rows.filter(r => !assigned.has(r.item_id || r.analysis_id))];
-}
-
-function valueOf(field) {
-  // A field is {value, evidence}; older rows may hold the bare value.
-  return field && typeof field === "object" ? field.value : field;
 }
 
 /* -- runs ----------------------------------------------------------- */
@@ -183,7 +128,7 @@ function renderChips() {
   // Ordered by what the analyzer declares, so relevant leads whatever the
   // counts are; anything it did not declare follows, still shown.
   const counts = new Map();
-  for (const r of groupedRows()) counts.set(r.classification, (counts.get(r.classification) || 0) + 1);
+  for (const r of groupedRows(state)) counts.set(r.classification, (counts.get(r.classification) || 0) + 1);
   const declared = state.classifications;
   const rank = (c) => (declared.indexOf(c) < 0 ? declared.length : declared.indexOf(c));
   const present = [...counts.keys()].sort((a, b) => rank(a) - rank(b) || counts.get(b) - counts.get(a));
@@ -205,10 +150,10 @@ function renderChips() {
 function renderWhenChips() {
   const box = $("#when-chips");
   box.innerHTML = "";
-  const horizon = horizonISO();
+  const horizon = horizonISO(state.during);
   const counts = new Map();
-  for (const r of groupedRows()) {
-    if (!withinHorizon(r, horizon)) continue;
+  for (const r of groupedRows(state)) {
+    if (state.timeEnabled && !withinHorizon(r, horizon)) continue;
     const w = whenOf(r, horizon);
     counts.set(w, (counts.get(w) || 0) + 1);
   }
@@ -258,45 +203,7 @@ function fillFieldSelect(sel, leading, current) {
   sel.closest(".field").hidden = options.length <= leading.length;
 }
 
-function visible() {
-  const q = state.query.trim().toLowerCase();
-  const horizon = horizonISO();
-  let rows = groupedRows().filter(r => withinHorizon(r, horizon));
-  if (state.classes.size) rows = rows.filter((r) => state.classes.has(r.classification));
-  if (state.timeEnabled && state.whens.size) rows = rows.filter((r) => state.whens.has(whenOf(r, horizon)));
-  if (state.hasField === ANY_FIELD) {
-    rows = rows.filter((r) => (r.members || [r]).some(m => Object.keys(m.extracted || {}).length));
-  } else if (state.hasField) {
-    // A field is present when it survived the evidence check, which is
-    // what makes "only the ones with a launch date" a claim about the
-    // pages rather than about the model's willingness to guess.
-    rows = rows.filter((r) => (r.members || [r]).some(m => valueOf((m.extracted || {})[state.hasField])));
-  }
-  if (q) {
-    rows = rows.filter((r) => {
-      const hay = [r.summary, ...(r.members || [r]).flatMap(m => [
-        m.title, m.summary, m.url, m.text,
-        ...(m.tags || []),
-        ...Object.entries(m.extracted || {}).flatMap(([k, v]) => [k, valueOf(v), v && v.evidence]),
-      ])];
-      return hay.some((s) => typeof s === "string" && s.toLowerCase().includes(q));
-    });
-  }
-  const by = {
-    published: (a, b) => String(b.published_at || "").localeCompare(String(a.published_at || "")),
-    title: (a, b) => String(headlineOf(a)).localeCompare(String(headlineOf(b))),
-    // Soonest first, and anything with no end after everything that has one.
-    ends: (a, b) => (a.ends_on || "9999").localeCompare(b.ends_on || "9999"),
-  }[state.sort];
-  return [...rows].sort(by);
-}
-
 /* -- result cards --------------------------------------------------- */
-
-function headlineOf(r) {
-  const chosen = state.headline === TITLE_KEY ? null : valueOf((r.extracted || {})[state.headline]);
-  return chosen || r.title || r.url || r.url_key;
-}
 
 function card(r) {
   if (r.members) return groupCard(r);
@@ -318,8 +225,8 @@ function card(r) {
     .join("");
 
   const tags = (r.tags || []).map((t) => `<span class="tag">${escape(t)}</span>`).join("");
-  const headline = headlineOf(r);
-  const group = whenOf(r, horizonISO());
+  const headline = headlineOf(r, state.headline);
+  const group = whenOf(r, horizonISO(state.during));
   if (group === "over") el.className += " result-ended";
   const mark = group === "later" ? WHEN_LABELS[group] : "";
   const runs = runsFor(r);
@@ -376,7 +283,7 @@ function renderCards() {
     $("#empty").hidden = true;
     return;
   }
-  const rows = visible();
+  const rows = visible(state);
   box.innerHTML = "";
   rows.forEach((r) => box.append(card(r)));
   $("#empty").hidden = rows.length > 0;
@@ -384,7 +291,7 @@ function renderCards() {
   const extra = withFields ? ` &middot; ${withFields} with extracted fields` : "";
   const pages = new Set(state.rows.map(r => r.url_key || r.url)).size;
   const items = state.rows.filter(r => r.classification === "RELEVANT").length;
-  $("#tally").innerHTML = `${rows.length} of ${groupedRows().length} results · ${items} items · ${pages} pages${extra}`;
+  $("#tally").innerHTML = `${rows.length} of ${groupedRows(state).length} results · ${items} items · ${pages} pages${extra}`;
 }
 
 /* -- loading -------------------------------------------------------- */
@@ -411,52 +318,18 @@ function adopt(data) {
   renderCards();
 }
 
-let runRequest = null;
-
-let comparisonRequest = null;
-
-function resetComparison() {
-  comparisonRequest?.abort();
-  comparisonRequest = null;
-  state.baselineUrls = null;
-  state.newOnly = false;
-  $("#new-only").checked = false;
-  $("#new-only").disabled = true;
-  $("#source-count").textContent = "";
-  $("#baseline-name").textContent = "";
-}
-
-async function compareWith(run) {
-  resetComparison();
+const comparison = createComparison({ state, api, when, escape, render() {
   renderChips();
   renderWhenChips();
   renderCards();
-  $("#baseline-name").textContent = state.runs.find(r => r.run === run)?.task_id || run;
-  if (!run) return;
-  const request = new AbortController();
-  comparisonRequest = request;
-  $("#source-count").textContent = "Comparing…";
-  try {
-    const data = await api(`/api/run/${encodeURIComponent(run)}`, request.signal);
-    if (comparisonRequest !== request) return;
-    state.baselineUrls = new Set(data.rows.flatMap(sourceUrls));
-    const urls = new Set(state.rows.flatMap(sourceUrls).filter(url => !state.baselineUrls.has(url)));
-    $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
-    $("#new-only").disabled = false;
-    $("#new-only").checked = state.newOnly = true;
-    renderChips();
-    renderWhenChips();
-    renderCards();
-  } catch (e) {
-    if (comparisonRequest === request) $("#source-count").textContent = `Could not compare: ${e.message}`;
-  }
-}
+} });
+let runRequest = null;
 
 async function loadRun(run, goalId) {
   runRequest?.abort();
   const request = new AbortController();
   runRequest = request;
-  resetComparison();
+  comparison.reset();
   $("#comparison").hidden = true;
   state.run = run;
   state.loading = true;
@@ -494,55 +367,14 @@ async function loadRun(run, goalId) {
   }
 }
 
-function openComparison() {
-  const dialog = $("#compare-dialog");
-  const list = $("#baseline-list");
-  list.replaceChildren();
-  for (const r of state.runs.filter(candidate => candidate.run !== state.run)) {
-    const row = document.createElement("div");
-    row.className = "baseline-row";
-    const select = document.createElement("button");
-    select.type = "button";
-    select.className = "run baseline-choice";
-    select.innerHTML = `<span class="run-when">${escape(when(r.started))}</span><span class="run-sub run-id">${escape(r.task_id || r.run)}</span>`;
-    select.onclick = () => { dialog.close(); compareWith(r.run); };
-    row.append(select);
-    if (r.prompt) {
-      const info = document.createElement("button");
-      info.type = "button";
-      info.className = "select prompt-info";
-      info.textContent = "i";
-      info.setAttribute("aria-label", `Show prompt for ${r.task_id || r.run}`);
-      const prompt = document.createElement("div");
-      prompt.className = "baseline-prompt field-label";
-      prompt.setAttribute("role", "tooltip");
-      prompt.id = `prompt-${list.children.length}`;
-      prompt.textContent = r.prompt;
-      info.setAttribute("aria-describedby", prompt.id);
-      info.onclick = () => info.focus();
-      row.append(info, prompt);
-    }
-    list.append(row);
-  }
-  $("#clear-baseline").hidden = !$("#baseline-name").textContent;
-  dialog.showModal();
-}
-
 async function boot() {
+  comparison.bind();
   $("#q").oninput = (e) => { state.query = e.target.value; renderCards(); };
   $("#has-field").onchange = (e) => { state.hasField = e.target.value; renderCards(); };
   $("#sort").onchange = (e) => { state.sort = e.target.value; renderCards(); };
   // Moving the line only re-groups what is already here.
   $("#during").onchange = (e) => { state.during = e.target.value; renderWhenChips(); renderCards(); };
   $("#headline").onchange = (e) => { state.headline = e.target.value; renderCards(); };
-  $("#choose-baseline").onclick = openComparison;
-  $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
-  $("#new-only").onchange = e => {
-    state.newOnly = e.target.checked;
-    renderChips();
-    renderWhenChips();
-    renderCards();
-  };
   $("#only-with-results").onchange = renderRuns;
 
   const { runs } = await api("/api/runs");
@@ -551,7 +383,7 @@ async function boot() {
   // Open the newest run that analysed anything: an empty page on arrival
   // reads as a broken dashboard rather than an idle one.
   const first = runs.find((r) => r.analyses > 0) || runs[0];
-  if (first) loadRun(first.run);
+  if (first) await loadRun(first.run);
 }
 
-boot();
+document.addEventListener("DOMContentLoaded", boot);

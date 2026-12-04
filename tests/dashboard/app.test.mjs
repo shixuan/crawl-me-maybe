@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+class Element {
+  children = [];
+  textContent = '';
+  set innerHTML(value) { this.html = value; this.children = []; }
+  get innerHTML() { return this.html || ''; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren() { this.children = []; }
+  setAttribute(name, value) { this[name] = value; }
+  closest() { return this; }
+  close() { this.open = false; }
+  showModal() { this.open = true; }
+}
+
+const row = (url, fields = {}) => ({url, item_id: url, classification: 'RELEVANT', ...fields});
+const data = (rows, fields = {}) => ({rows, fields: [], goals: [], goal_id: 'g', ...fields});
+let instance = 0;
+
+async function page(t, current) {
+  const elements = new Map();
+  const get = id => {
+    if (!elements.has(id)) elements.set(id, new Element());
+    return elements.get(id);
+  };
+  let boot;
+  globalThis.document = {
+    querySelector: get, querySelectorAll: () => [], createElement: () => new Element(),
+    addEventListener: (_, listener) => { boot = listener; },
+  };
+  t.after(() => { delete globalThis.document; });
+  const requests = [];
+  const runs = ['current', 'a', 'b'].map(run => ({run, analyses: 1, pages: 1}));
+  const response = body => ({ok: true, json: async () => body});
+  t.mock.method(globalThis, 'fetch', async (path, {signal}) => {
+    if (path === '/api/runs') return response({runs});
+    if (path === '/api/run/current') return response(current);
+    return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
+  });
+  await import('../../dashboard/js/app.js?test=' + ++instance);
+  await boot();
+  const choose = index => {
+    get('#choose-baseline').onclick();
+    return get('#baseline-list').children[index].children[0].onclick();
+  };
+  return {get, requests, choose};
+}
+
+test('switching baselines ignores the superseded response and clearing restores the list', async t => {
+  const {get, choose, requests} = await page(t, data([row('A'), row('B')]));
+  const first = choose(0);
+  const second = choose(1);
+  assert.ok(requests[0].signal.aborted);
+  requests[1].resolve(data([row('B')]));
+  await second;
+  requests[0].resolve(data([row('A')]));
+  await first;
+  assert.equal(get('#baseline-name').textContent, 'b');
+  assert.equal(get('#source-count').textContent, '1 new source');
+  assert.match(get('#cards').children[0].innerHTML, /href="A"/);
+  get('#clear-baseline').onclick();
+  assert.equal(get('#cards').children.length, 2);
+});
+
+test('switching current runs preserves loading, errors, retry and latest response', async t => {
+  const {get, requests} = await page(t, data([]));
+  const select = index => get('#runs').children[index].children[0].onclick();
+  const first = select(1);
+  const second = select(2);
+  assert.ok(requests[0].signal.aborted);
+  get('#q').oninput({target: {value: ''}});
+  assert.match(get('#cards').innerHTML, /reading/);
+  requests[1].reject(new Error('server offline'));
+  await second;
+  requests[0].resolve(data([row('stale')]));
+  await first;
+  assert.match(get('#cards').innerHTML, /server offline/);
+  const retry = select(2);
+  requests[2].resolve(data([row('latest')]));
+  await retry;
+  assert.match(get('#cards').children[0].innerHTML, /href="latest"/);
+  const older = select(1);
+  const newer = select(2);
+  requests[4].resolve(data([row('newer')]));
+  await newer;
+  requests[3].reject(new Error('ignored'));
+  await older;
+  assert.match(get('#cards').children[0].innerHTML, /href="newer"/);
+});
+
+test('cards preserve group members and default filters and count relevant items', async t => {
+  const {get} = await page(t, data([
+    row('a', {when: 'over', summary: 'two large'}),
+    row('b', {when: 'open', summary: 'any two'}),
+    row('old', {when: 'over'}),
+    row('irrelevant', {classification: 'IRRELEVANT'}),
+  ], {time_enabled: true, groups: [{members: ['a','b'], overview: 'same offer'}]}));
+  const cards = get('#cards').children;
+  assert.equal(cards.length, 1);
+  assert.match(cards[0].innerHTML, /class="class-tag">relevant/);
+  assert.doesNotMatch(cards[0].innerHTML, /class="score"|avg /);
+  assert.match(cards[0].children[0].className, /result-ended/);
+  assert.match(cards[0].children[1].innerHTML, /any two/);
+  assert.match(get('#tally').innerHTML, /3 items · 4 pages/);
+});
+
+test('timeout during response body read shows the error and clears the timer', async t => {
+  const {get} = await page(t, data([]));
+  let expire, cleared = false, started;
+  const reading = new Promise(resolve => { started = resolve; });
+  t.mock.method(globalThis, 'setTimeout', callback => { expire = callback; return 1; });
+  t.mock.method(globalThis, 'clearTimeout', () => { cleared = true; });
+  t.mock.method(globalThis, 'fetch', async (_, {signal}) => ({
+    ok: true, json: () => new Promise((_, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('aborted')));
+      started();
+    }),
+  }));
+  const loading = get('#runs').children[1].children[0].onclick();
+  await reading;
+  expire();
+  await loading;
+  assert.match(get('#cards').innerHTML, /timed out/);
+  assert.ok(cleared);
+});
