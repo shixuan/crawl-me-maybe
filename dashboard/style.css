@@ -157,6 +157,7 @@ body {
 
 .filters { margin-bottom: 18px; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.filter-row[hidden] { display: none; }
 .filter-row + .filter-row { margin-top: 12px; }
 /* A grid, not a wrapping flex row: a long field name used to widen its
    select and shove the rest onto another line, so the controls moved
@@ -569,3 +570,43 @@ body {
   text-align: center;
   padding: 44px 0;
 }
+
+.run-id { overflow-wrap: anywhere; }
+#compare-dialog {
+  width: min(28rem, 90vw);
+  max-height: 80vh;
+  height: min(28rem, 80vh);
+  padding: 18px;
+  border: 0;
+  border-radius: var(--round);
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: var(--shadow-hover);
+}
+#compare-dialog::backdrop { background: rgb(0 0 0 / 32%); }
+#compare-dialog header, .baseline-row { display: flex; align-items: center; gap: 8px; }
+#compare-dialog header { justify-content: space-between; margin-bottom: 10px; }
+#compare-title { margin: 0; }
+.baseline-row { position: relative; padding: 5px 0; }
+.baseline-choice { flex: 1; min-width: 0; margin: 0; }
+.prompt-info { width: 28px; height: 28px; padding: 0; }
+.baseline-prompt {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  right: 28px;
+  top: 5px;
+  width: max-content;
+  max-width: calc(100% - 28px);
+  max-height: min(12rem, 40vh);
+  overflow: auto;
+  padding: 8px 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--card);
+  border-radius: var(--round-sm);
+  box-shadow: var(--shadow-hover);
+}
+.prompt-info:hover + .baseline-prompt, .prompt-info:focus-visible + .baseline-prompt,
+.baseline-prompt:hover { display: block; }
