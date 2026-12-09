@@ -132,10 +132,14 @@ class ReplayPipeline(Pipeline[ReplayInput, ReplayResult]):
 
         worker.bind_completion(completed)
 
-        rows = await storage.list_pages()
-        pages_total = len(rows)
-        if limit is not None:
-            rows = rows[:limit]
+        if limit is None:
+            rows = await storage.list_pages()
+            pages_total = len(rows)
+        else:
+            pages_total = await storage.count_pages()
+            # Preserve the original rows[:limit] semantics, including negative limits.
+            stop = slice(limit).indices(pages_total)[1]
+            rows = await storage.list_pages(stop)
         analyzed = parked = skipped = empty = 0
         remaining = iter(rows)
         exhausted = False

@@ -478,9 +478,15 @@ class Storage:
         cur = await self._execute_now("SELECT * FROM pages WHERE url_key = ? ORDER BY extracted_at", (url_key,))
         return [dict(r) for r in await cur.fetchall()]
 
-    async def list_pages(self) -> list[dict[str, Any]]:
-        """All pages of the run, in fetch order (the replay reader)."""
-        cur = await self._execute_now(queries.PAGES)
+    async def count_pages(self) -> int:
+        cur = await self._execute_now("SELECT COUNT(*) FROM pages")
+        row = await cur.fetchone()
+        assert row is not None
+        return int(row[0])
+
+    async def list_pages(self, limit: int | None = None) -> list[dict[str, Any]]:
+        """Read pages in fetch order, optionally stopping after the requested count."""
+        cur = await self._execute_now(queries.PAGES + " LIMIT ?", (-1 if limit is None else limit,))
         return [dict(r) for r in await cur.fetchall()]
 
     # url_candidates -----------------------------------------------------
