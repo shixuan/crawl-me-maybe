@@ -15,7 +15,7 @@ from crawlme.config import Settings
 from crawlme.errors import Kind
 from crawlme.llm import LLMResponse, RemoteError, TokenBudget
 from crawlme.persist import Lock, Storage
-from crawlme.pioneer import RankDecision
+from crawlme.pioneer import Frontier, RankDecision
 from crawlme.pioneer.robots import RobotsPolicy
 from crawlme.runtime import Task
 from crawlme.scheduler.pipelines.crawl import CrawlInput
@@ -153,6 +153,33 @@ async def test_resume_interrupted_stage(tmp_path, monkeypatch, stage):
     latest = snapshot(fresh)
     assert latest["version"] == VERSION
     assert "page_states" in latest["state"] and "work" not in latest["state"]
+
+
+async def test_resume_domain_budget_without_reservations(tmp_path):
+    entered = asyncio.Event()
+
+    async def blocked(item):
+        entered.set()
+        await asyncio.Event().wait()
+
+    first, goal, task, _ = build(
+        tmp_path, frontier=Frontier(domain_budget=1), fetcher=MagicMock(fetch=blocked, aclose=AsyncMock())
+    )
+    await first.pipeline.ingest_seeds(goal, [candidate("first"), candidate("second")])
+    run = asyncio.create_task(first.engine.run(CrawlInput(goal, task)))
+    try:
+        await asyncio.wait_for(entered.wait(), 2)
+        await first.engine._checkpoint()
+        saved = snapshot(first)
+    finally:
+        run.cancel()
+        await asyncio.gather(run, return_exceptions=True)
+
+    del saved["frontier"]["reserved"]
+    fresh, _, _, fetched = build(tmp_path, frontier=Frontier(domain_budget=1), storage=reopen(first))
+    await asyncio.wait_for(fresh.engine.run(CrawlInput(goal, Task.model_validate(saved["task"]), checkpoint=saved)), 3)
+    assert len(fetched) == 1
+    assert fresh.pipeline._frontier.blocked_by_domain_budget == 1
 
 
 async def test_resume_older_snapshot(tmp_path):

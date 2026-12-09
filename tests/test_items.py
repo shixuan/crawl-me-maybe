@@ -247,7 +247,9 @@ async def test_item_write_is_atomic(tmp_path):
     await storage.start()
     data = {"analysis_id": "bad", "items": [{"item_id": "duplicate", "summary": "A"}] * 2}
     storage.save_analysis(data)
-    await storage.close()
+    with pytest.raises(RuntimeError, match="database write failed") as error:
+        await storage.close()
+    assert isinstance(error.value.__cause__, sqlite3.IntegrityError)
     with sqlite3.connect(storage.db_path) as con:
         assert con.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 0
         assert con.execute("SELECT count(*) FROM result_items").fetchone()[0] == 0

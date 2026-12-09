@@ -271,6 +271,8 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
     async def _crawl(self) -> None:
         self.error_handler.check()
         for item in self._page.pending_items():
+            # Older checkpoints kept the in-flight domain only in the page state.
+            self._frontier.reserve(item)
             self._dispatch_page(item)
         self._page.start()
         self._pump_tasks = [asyncio.create_task(self._fetch_pump()), asyncio.create_task(self._rank_pump())]

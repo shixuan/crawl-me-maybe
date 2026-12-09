@@ -7,6 +7,7 @@ is stubbed through the Analyzer protocol so no LLM is ever called.
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -283,7 +284,10 @@ async def test_replay_dup_id(tmp_path):
 
 @pytest.mark.asyncio
 async def test_replay_limit(tmp_path):
-    await _write_run(tmp_path, "20260101_000001", pages=[_page("a"), _page("b"), _page("c")])
+    run_dir = await _write_run(tmp_path, "20260101_000001", pages=[_page("a"), _page("b"), _page("c")])
+    # Reading this unselected body into Python would raise a UTF-8 decoding error.
+    with sqlite3.connect(run_dir / "db" / "crawl.db") as db:
+        db.execute("UPDATE pages SET plain_text = CAST(X'FF' AS TEXT) WHERE url_key = 'b'")
     analyzer = _StubAnalyzer()
 
     report = await run_replay(_cfg(tmp_path), "task1", analyzer=analyzer, limit=1)
@@ -291,6 +295,15 @@ async def test_replay_limit(tmp_path):
     assert report.pages_total == 3
     assert report.analyzed == 1
     assert analyzer.calls == [("a", report.goal_id)]
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(0, []), (-1, ["a"]), (2**64, ["a", "b"])])
+async def test_replay_limit_bounds(tmp_path, limit, expected):
+    await _write_run(tmp_path, "20260101_000001", pages=[_page("a"), _page("b")])
+    analyzer = _StubAnalyzer()
+    report = await run_replay(_cfg(tmp_path), "task1", analyzer=analyzer, limit=limit)
+    assert report.pages_total == 2
+    assert [key for key, _ in analyzer.calls] == expected
 
 
 @pytest.mark.asyncio
@@ -511,3 +524,15 @@ async def test_replay_groups_after_retries(tmp_path, monkeypatch, enabled):
     with sqlite3.connect(run_dir / "db" / "crawl.db") as db:
         assert db.execute("SELECT count(*) FROM dedup_snapshots").fetchone()[0] == int(enabled)
         assert db.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 2
+
+
+async def test_replay_analysis_write_failure(tmp_path):
+    run_dir = await _write_run(tmp_path, "20260101_000001", pages=[_page("a")])
+    with sqlite3.connect(run_dir / "db" / "crawl.db") as db:
+        db.execute(
+            "CREATE TRIGGER fail_analysis BEFORE INSERT ON page_analyses "
+            "BEGIN SELECT RAISE(ABORT, 'failed analysis write'); END"
+        )
+    with pytest.raises(RuntimeError, match="database write failed") as error:
+        await run_replay(_cfg(tmp_path), "task1", analyzer=_StubAnalyzer(), dedup_enabled=False)
+    assert str(error.value.__cause__) == "failed analysis write"

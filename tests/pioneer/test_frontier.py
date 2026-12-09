@@ -64,6 +64,28 @@ async def test_domain_spent(frontier):
     assert second is None
 
 
+@pytest.mark.parametrize("status", ["COMPLETED", "FAILED", "SKIPPED"])
+async def test_domain_reservation(status):
+    frontier = Frontier(domain_budget=1)
+    first, waiting, other = _item("a", 3), _item("b", 2), _item("c", 1, "other.org")
+    await frontier.push_batch([first, waiting, other])
+    dispatched = await asyncio.gather(frontier.pop_next(), frontier.pop_next())
+    assert dispatched == [first, other]
+    assert await frontier.pop_next() is None
+    assert not frontier.domain_exhausted(first.reg_domain)
+    assert frontier.blocked_by_domain_budget == 0
+
+    resumed = Frontier(domain_budget=1)
+    resumed.restore(json.loads(json.dumps(frontier.dump())))
+    assert await resumed.pop_next() is None
+    await resumed.record_outcome(first, status)
+    if status == "COMPLETED":
+        assert await resumed.pop_next() is None
+        assert resumed.blocked_by_domain_budget == 1
+    else:
+        assert (await resumed.pop_next()).url_key == waiting.url_key
+
+
 @pytest.mark.asyncio
 async def test_global_budget(frontier):
     items = [_item("k1", 0.3), _item("k2", 0.7)]

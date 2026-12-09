@@ -5,6 +5,8 @@ import datetime
 import json
 import logging
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import pytest
 
@@ -34,6 +36,20 @@ def storage(tmp_path):
     yield s
     loop.run_until_complete(s.close())
     loop.close()
+
+
+def test_same_second_runs(tmp_path):
+    root = tmp_path / "results"
+    with patch("crawlme.persist.storage.datetime") as clock:
+        clock.datetime.now.return_value = datetime.datetime(2026, 1, 1)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            runs = list(pool.map(Storage.create, [root] * 3))
+
+    assert {run.raw_dir.parent.name for run in runs} == {"20260101_000000", "20260101_000000_1", "20260101_000000_2"}
+    assert len({run.db_path for run in runs}) == 3
+    for run in runs:
+        assert run.raw_dir.is_dir()
+        assert (run.raw_dir.parent / "db").is_dir()
 
 
 def test_goal_roundtrip(storage):
@@ -275,8 +291,10 @@ async def test_bad_sql_no_hang(tmp_path, caplog):
     db = Storage.create(str(tmp_path))
     await db.start()
     db._enqueue_write("INSERT INTO pages(no_such_column) VALUES(?)", ("x",))
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="database write failed") as error:
         await asyncio.wait_for(db.close(), timeout=5)
+    assert isinstance(error.value.__cause__, sqlite3.OperationalError)
+    await db.close()
     assert any("db.write_failed" in r.message for r in caplog.records)
 
 
@@ -289,7 +307,8 @@ async def test_checkpoint_write_failure(tmp_path):
     db.save_checkpoint({"checkpoint_id": "latest", "checkpoint_json": {"pages_fetched": 2}})
     with pytest.raises(RuntimeError, match="checkpoint was not saved"):
         await db.flush()
-    await db.close()
+    with pytest.raises(RuntimeError, match="database write failed"):
+        await db.close()
     with sqlite3.connect(db.db_path) as connection:
         assert json.loads(connection.execute("SELECT checkpoint_json FROM checkpoints").fetchone()[0]) == {
             "pages_fetched": 1
