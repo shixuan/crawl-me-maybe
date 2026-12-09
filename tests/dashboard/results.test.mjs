@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as results from '../../dashboard/js/results.js';
+
+function resultState() {
+  return {rows: [], groups: [], classes: new Set(), whens: new Set(), query: '', sort: 'published'};
+}
+
+test('items from one analysis retain separate group membership', () => {
+  const state = resultState();
+  state.rows = [
+    {item_id: 'a', analysis_id: 'page1', url_key: 'p1', relevance: 0.8, when: 'open'},
+    {item_id: 'b', analysis_id: 'page1', url_key: 'p1', relevance: 0.7, when: 'later'},
+    {item_id: 'c', analysis_id: 'page2', url_key: 'p2', relevance: 0.9, when: 'open'},
+  ];
+  state.groups = [{members: ['a', 'c'], overview: 'Same object'}];
+  const rows = results.groupedRows(state);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(Array.from(rows[0].members, r => r.item_id), ['a', 'c']);
+  assert.equal(rows[1].item_id, 'b');
+});
+
+test('upcoming remains distinct and during only limits future starts', () => {
+  const state = resultState();
+  state.timeEnabled = true;
+  state.during = '7';
+  state.rows = [
+    {analysis_id: 'future', when: 'later', starts_on: '2099-01-01', classification: 'RELEVANT'},
+    {analysis_id: 'unknown', when: 'undated', classification: 'RELEVANT'},
+  ];
+  assert.equal(results.visible(state).length, 1);
+  state.during = '';
+  state.whens.add('open');
+  assert.equal(results.visible(state).length, 0);
+  state.whens.clear();
+  state.whens.add('later');
+  assert.equal(results.visible(state)[0].analysis_id, 'future');
+  state.timeEnabled = false;
+  assert.equal(results.visible(state).length, 2);
+});
+
+test('publication order ignores relevance scores', () => {
+  const state = resultState();
+  state.rows = [
+    {item_id: 'old', published_at: '2026-10-15T12:00:00Z', relevance: 0.9},
+    {item_id: 'undated', published_at: '', relevance: 1.0},
+    {item_id: 'new', published_at: '2026-10-17T12:00:00Z', relevance: 0.2},
+  ];
+  assert.deepEqual(Array.from(results.visible(state), r => r.item_id), ['new', 'old', 'undated']);
+});
+
+test('unknown dates prevent a group from being classified as over', () => {
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'undated'}]}, ''), 'undated');
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'over'}]}, ''), 'over');
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'later', starts_on: '2099-01-01'}]}, '2026-01-01'), 'later');
+});
+
+test('new sources use attributed URLs, fall back to page URLs and keep repeated results', () => {
+  const state = resultState();
+  state.rows = [
+    {item_id: 'old', url: 'A'},
+    {item_id: 'one', url: 'A', source_urls: ['B', 'C']},
+    {item_id: 'two', url: 'C'},
+    {item_id: 'missing', url: ''},
+  ];
+  state.groups = [{members: ['old', 'one'], overview: 'mixed'}];
+  state.baselineUrls = new Set(['A', 'B']);
+  state.newOnly = true;
+  assert.deepEqual(Array.from(results.visible(state), row => row.item_id), ['one', 'two']);
+});
+
+test('source comparison counts distinct new URLs across results', () => {
+  const rows = [{source_urls: ['A', 'C']}, {url: 'C'}, {url: 'D'}];
+  assert.deepEqual([...results.newSourceUrls(rows, new Set(['A', 'B']))], ['C', 'D']);
+});

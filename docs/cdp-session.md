@@ -26,8 +26,6 @@ The browser profile and exported JSON both persist after the browser closes. A s
 - A visible desktop for the browser window.
 - A separate browser profile directory. Do not point this command at your normal Chrome profile. Recent Chrome versions require a non-default directory for remote debugging ([Chrome documentation](https://developer.chrome.com/blog/remote-debugging-port)).
 
-This guide uses Reddit. For Instagram, open `https://www.instagram.com/`, use `--feed instagram`, and choose an Instagram session filename.
-
 ## Windows browser with WSL
 
 You will use three windows:
@@ -149,14 +147,48 @@ You can also add `--session ./reddit-session.json` to a run using explicit seeds
 
 ## Use several exported sessions
 
-Export each platform into its own file, then pass the files together:
+If you later export an updated Reddit session, you can pass both files with the newer one last:
 
 ```bash
-crawl run "<prompt>" --platform instagram,reddit \
-  --session ./ig-session.json ./reddit-session.json
+crawl run "Toronto events this weekend" --platform reddit \
+  --session ./reddit-session.json ./reddit-session-new.json
 ```
 
 The crawler merges the state in memory for both search and page fetching. It does not create a merged file or modify the originals. Later files override duplicate cookies and localStorage entries. A missing or invalid file is an error, not an instruction to skip that session.
+
+## macOS
+
+1. In Terminal, start Chrome with a dedicated profile and open Reddit:
+
+   ```bash
+   open -na "Google Chrome" --args --remote-debugging-port=9222 \
+     --user-data-dir="$HOME/Library/Application Support/crawl-me-maybe/chrome" \
+     https://www.reddit.com/
+   ```
+
+   If you use Edge, run this command instead:
+
+   ```bash
+   open -na "Microsoft Edge" --args --remote-debugging-port=9222 \
+     --user-data-dir="$HOME/Library/Application Support/crawl-me-maybe/edge" \
+     https://www.reddit.com/
+   ```
+
+2. Log in in the newly opened window and confirm that Reddit shows your account. Leave the browser open.
+
+3. From the project root in Terminal, export the session:
+
+   ```bash
+   .venv/bin/crawl session ./reddit-session.json --feed reddit --cdp-url http://127.0.0.1:9222
+   ```
+
+   When prompted, press Enter **in Terminal**. Keep the browser open until you see `saved reddit-session.json`. The JSON is now in the project root and you can close the browser.
+
+4. Pass the file to your crawl:
+
+   ```bash
+   .venv/bin/crawl run "Toronto events this weekend" --platform reddit --session ./reddit-session.json
+   ```
 
 ## Native Linux
 
@@ -171,6 +203,18 @@ google-chrome --remote-debugging-port=9222 \
 The executable may be named `google-chrome-stable` or `chromium` on your system. Log in, leave the browser open, and run the same `crawl session ... --cdp-url http://127.0.0.1:9222` command from another terminal. Press Enter in the export terminal and wait for `saved ...` before closing the browser.
 
 ## Troubleshooting
+
+### macOS cannot connect
+
+If `crawl session` reports that it could not connect to the browser, run this in Terminal:
+
+```bash
+curl --fail --max-time 5 http://127.0.0.1:9222/json/version
+```
+
+If the response contains `webSocketDebuggerUrl`, the debugging port is reachable. Check that the export command uses `--cdp-url http://127.0.0.1:9222` and keep the browser open while retrying.
+
+If the connection fails, quit the browser instance using the dedicated profile and relaunch it with the command in [macOS step 1](#macos).
 
 ### WSL cannot connect
 

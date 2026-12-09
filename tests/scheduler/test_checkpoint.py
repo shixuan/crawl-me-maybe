@@ -203,7 +203,7 @@ def test_run_lock(tmp_path):
     second.release()
 
 
-async def test_recovery_keeps_limits(tmp_path):
+async def test_recovery_keeps_limits(tmp_path, monkeypatch):
     entered = asyncio.Event()
 
     async def blocked(*args, **kwargs):
@@ -226,11 +226,15 @@ async def test_recovery_keeps_limits(tmp_path):
     saved = snapshot(first)
     run.cancel()
     await asyncio.gather(run, return_exceptions=True)
+    now = 100.0
+    monkeypatch.setattr("crawlme.runtime.clock.monotonic", lambda: now)
     saved["state"]["progress"]["started_at"] = 12.0
     saved["task"]["start_at"] = "2000-01-01T00:00:00+00:00"
     fresh, _, _, _ = build(tmp_path, storage=reopen(first), budget=TokenBudget(10))
     await fresh.engine.run(CrawlInput(goal, Task.model_validate(saved["task"]), checkpoint=saved))
-    assert 12 <= fresh.pipeline.run_state.clock.elapsed() < 15
+    assert fresh.pipeline.run_state.clock.elapsed() == 12.0
+    now += 4.0
+    assert fresh.pipeline.run_state.clock.elapsed() == 16.0
     assert fresh.pipeline._checkpointer.budget.used == fresh.pipeline.summary()["tokens_used"] == 6
     assert fresh.pipeline._checkpointer.budget.by_stage["ranking"].calls == 1
     assert fresh.pipeline._robots.next_allowed_at("example.com") == datetime.datetime.fromisoformat(
