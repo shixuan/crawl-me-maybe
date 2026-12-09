@@ -40,6 +40,7 @@ class FrontierSnapshot(BaseModel):
     visited: set[str] = Field(default_factory=set)
     retired: set[str] = Field(default_factory=set)
     ranking: list[Candidate] = Field(default_factory=list)
+    reserved: dict[str, set[str]] = Field(default_factory=dict)
     budgets: dict[str, Any] = Field(default_factory=dict[str, Any])
     counters: dict[str, Any] = Field(default_factory=dict[str, Any])
     created_at: datetime.datetime = Field(default_factory=_utcnow)
@@ -73,6 +74,7 @@ class Frontier(Checkpointable):
         self._retired: set[str] = set()
         self._visited: set[str] = set()
         self._domain_counters: dict[str, int] = {}
+        self._reserved: dict[str, set[str]] = {}
         self._global_counter: int = 0
 
     @property
@@ -163,7 +165,14 @@ class Frontier(Checkpointable):
         now = now or _utcnow()
         async with self._lock:
             item = await self._source.take(now, self._gate(next_allowed, global_budget))
+            if item is not None:
+                self.reserve(item)
             return item
+
+    def reserve(self, item: FrontierItem) -> None:
+        """Count a dispatched or resumed URL once until its outcome is known."""
+        if self._domain_budget > 0 and item.url_key not in self._visited:
+            self._reserved.setdefault(item.reg_domain, set()).add(item.url_key)
 
     def _gate(
         self,
@@ -197,6 +206,10 @@ class Frontier(Checkpointable):
                 return Gate.DROP
             if global_budget is not None and global_budget > 0 and self._global_counter >= global_budget:
                 return Gate.STOP
+            if self._domain_budget > 0:
+                used = self._domain_counters.get(item.reg_domain, 0)
+                if used + len(self._reserved.get(item.reg_domain, ())) >= self._domain_budget:
+                    return Gate.DEFER
             return Gate.TAKE
 
         return gate
@@ -204,6 +217,11 @@ class Frontier(Checkpointable):
     @notify
     async def record_outcome(self, item: FrontierItem, status: FrontierItemStatus) -> None:
         async with self._lock:
+            reserved = self._reserved.get(item.reg_domain)
+            if reserved is not None:
+                reserved.discard(item.url_key)
+                if not reserved:
+                    del self._reserved[item.reg_domain]
             if item.url_key in self._visited:
                 return
             item.status = status
@@ -250,6 +268,7 @@ class Frontier(Checkpointable):
             ordering=self._source.dump(),
             waiting=self._waiting.dump(),
             visited=self._visited.copy(),
+            reserved=self._reserved,
             budgets={"domain": dict(self._domain_counters), "global": self._global_counter},
             retired=self._retired.copy(),
             ranking=list(self._ranking.values()),
@@ -259,6 +278,7 @@ class Frontier(Checkpointable):
     def restore(self, state: dict[str, Any]) -> None:
         snap = FrontierSnapshot.model_validate(state)
         self._visited = snap.visited.copy()
+        self._reserved = snap.reserved
         self._domain_counters = dict(snap.budgets.get("domain", {}))
         self._global_counter = snap.budgets.get("global", 0)
         self._retired = snap.retired.copy()
