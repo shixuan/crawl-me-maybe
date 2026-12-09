@@ -272,13 +272,14 @@ class Storage:
             except asyncio.CancelledError:
                 pass
         if self._conn:
-            # Final commit: flushes any writes since the last batch commit.
-            if self._write_error is None:
+            try:
+                if self._write_error is not None:
+                    raise RuntimeError("database write failed") from self._write_error
                 await self._conn.commit()
-            else:
-                await self._conn.rollback()
-            await self._conn.close()
-            self._conn = None
+            finally:
+                # Closing also rolls back any uncommitted transaction.
+                await self._conn.close()
+                self._conn = None
 
     async def _write_loop(self) -> None:
         batch = 0

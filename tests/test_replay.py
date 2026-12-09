@@ -7,6 +7,7 @@ is stubbed through the Analyzer protocol so no LLM is ever called.
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -511,3 +512,15 @@ async def test_replay_groups_after_retries(tmp_path, monkeypatch, enabled):
     with sqlite3.connect(run_dir / "db" / "crawl.db") as db:
         assert db.execute("SELECT count(*) FROM dedup_snapshots").fetchone()[0] == int(enabled)
         assert db.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 2
+
+
+async def test_replay_analysis_write_failure(tmp_path):
+    run_dir = await _write_run(tmp_path, "20260101_000001", pages=[_page("a")])
+    with sqlite3.connect(run_dir / "db" / "crawl.db") as db:
+        db.execute(
+            "CREATE TRIGGER fail_analysis BEFORE INSERT ON page_analyses "
+            "BEGIN SELECT RAISE(ABORT, 'failed analysis write'); END"
+        )
+    with pytest.raises(RuntimeError, match="database write failed") as error:
+        await run_replay(_cfg(tmp_path), "task1", analyzer=_StubAnalyzer(), dedup_enabled=False)
+    assert str(error.value.__cause__) == "failed analysis write"

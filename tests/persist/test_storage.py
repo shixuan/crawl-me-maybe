@@ -275,8 +275,10 @@ async def test_bad_sql_no_hang(tmp_path, caplog):
     db = Storage.create(str(tmp_path))
     await db.start()
     db._enqueue_write("INSERT INTO pages(no_such_column) VALUES(?)", ("x",))
-    with caplog.at_level(logging.ERROR):
+    with caplog.at_level(logging.ERROR), pytest.raises(RuntimeError, match="database write failed") as error:
         await asyncio.wait_for(db.close(), timeout=5)
+    assert isinstance(error.value.__cause__, sqlite3.OperationalError)
+    await db.close()
     assert any("db.write_failed" in r.message for r in caplog.records)
 
 
@@ -289,7 +291,8 @@ async def test_checkpoint_write_failure(tmp_path):
     db.save_checkpoint({"checkpoint_id": "latest", "checkpoint_json": {"pages_fetched": 2}})
     with pytest.raises(RuntimeError, match="checkpoint was not saved"):
         await db.flush()
-    await db.close()
+    with pytest.raises(RuntimeError, match="database write failed"):
+        await db.close()
     with sqlite3.connect(db.db_path) as connection:
         assert json.loads(connection.execute("SELECT checkpoint_json FROM checkpoints").fetchone()[0]) == {
             "pages_fetched": 1

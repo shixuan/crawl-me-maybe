@@ -128,6 +128,23 @@ async def test_fetch_to_links(integration_settings):
 
 
 @pytest.mark.asyncio
+async def test_final_task_write_failure(integration_settings):
+    goal = Goal(prompt="memory safety", max_pages=1)
+    sched = create_crawl(integration_settings, fetcher=_MockFetcher())
+    storage = sched.pipeline._storage
+    await storage.start()
+    async with aiosqlite.connect(storage.db_path) as db:
+        await db.execute(
+            "CREATE TRIGGER fail_completion BEFORE INSERT ON tasks WHEN NEW.state = 'COMPLETED' "
+            "BEGIN SELECT RAISE(ABORT, 'failed terminal write'); END"
+        )
+    await sched.pipeline._frontier.push_batch([_seed_item(_SEED_URL)])
+    with pytest.raises(RuntimeError, match="database write failed") as error:
+        await sched.engine.run(CrawlInput(goal, Task(goal_id=goal.goal_id)))
+    assert str(error.value.__cause__) == "failed terminal write"
+
+
+@pytest.mark.asyncio
 async def test_drops_junk(integration_settings):
     """PDF, javascript, wikidata URLs should be filtered out, so only BUFFERED ones persist."""
     cfg = integration_settings
