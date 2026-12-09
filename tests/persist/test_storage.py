@@ -5,6 +5,8 @@ import datetime
 import json
 import logging
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from unittest.mock import patch
 
 import pytest
 
@@ -34,6 +36,20 @@ def storage(tmp_path):
     yield s
     loop.run_until_complete(s.close())
     loop.close()
+
+
+def test_same_second_runs(tmp_path):
+    root = tmp_path / "results"
+    with patch("crawlme.persist.storage.datetime") as clock:
+        clock.datetime.now.return_value = datetime.datetime(2026, 1, 1)
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            runs = list(pool.map(Storage.create, [root] * 3))
+
+    assert {run.raw_dir.parent.name for run in runs} == {"20260101_000000", "20260101_000000_1", "20260101_000000_2"}
+    assert len({run.db_path for run in runs}) == 3
+    for run in runs:
+        assert run.raw_dir.is_dir()
+        assert (run.raw_dir.parent / "db").is_dir()
 
 
 def test_goal_roundtrip(storage):

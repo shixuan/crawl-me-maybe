@@ -195,15 +195,22 @@ class Storage:
 
     @classmethod
     def create(cls, base_dir: str | Path) -> Storage:
-        """Create a Storage with a timestamped subdirectory under *base_dir*.
-
-        Each crawl gets an isolated directory: ``base_dir/YYYYMMDD_HHMMSS/``
-        """
-
+        """Claim a timestamped run directory, adding a suffix on collision."""
+        root = Path(base_dir).resolve()
+        root.mkdir(parents=True, exist_ok=True)
         ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
-        run_dir = (Path(base_dir) / ts).resolve()
-        (run_dir / "raw").mkdir(parents=True, exist_ok=True)
-        (run_dir / "db").mkdir(parents=True, exist_ok=True)
+        run_dir = root / ts
+        suffix = 0
+        while True:
+            try:
+                run_dir.mkdir()
+                break
+            except FileExistsError:
+                suffix += 1
+                run_dir = root / f"{ts}_{suffix}"
+
+        (run_dir / "raw").mkdir()
+        (run_dir / "db").mkdir()
         return cls(str(run_dir / "db" / "crawl.db"), str(run_dir / "raw"))
 
     @property
