@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.4](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.3...v0.8.4) (2026-12-09)
+
+
+### Features
+
+* **dashboard:** compare sources across runs ([36d1591](https://github.com/shixuan/crawl-me-maybe/commit/36d1591ff894f6804f398df59e21fdb0503a4d34))
+
+
+### Fixes
+
+* crawl reliability and limit replay reads ([eaaeef2](https://github.com/shixuan/crawl-me-maybe/commit/eaaeef26d2d64d2eb9f710fbfd0beb9f69c95c53))
+* **frontier:** enforce per-domain limits ([e974e57](https://github.com/shixuan/crawl-me-maybe/commit/e974e5743ef140952c536cfca0429de559f97f63))
+* **storage:** isolate simultaneous runs ([387313f](https://github.com/shixuan/crawl-me-maybe/commit/387313fe615445eb94289d6036c2fbbe97701a53))
+* **storage:** report queued write errors ([df4203c](https://github.com/shixuan/crawl-me-maybe/commit/df4203cfe2fda3f89e5fe33a24d4ee177b5f3cdf))
+* **test:** unreliable elapsed time check ([eac7530](https://github.com/shixuan/crawl-me-maybe/commit/eac7530fd296aff976dd6653fc7019f16427fe2d))
+
+
+### Changed
+
+* **dashboard:** split browser modules ([760e97b](https://github.com/shixuan/crawl-me-maybe/commit/760e97bdb95f371f72d2c383f3d59785fac72f57))
+
+
+### Performance
+
+* **replay:** read only requested pages ([e10477d](https://github.com/shixuan/crawl-me-maybe/commit/e10477dd2eff9be0012cc3636725bc1a594f41e4))
+
 ## [0.8.3](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.2...v0.8.3) (2026-12-03)
 
 
