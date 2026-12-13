@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
+from crawlme.browser import BrowserSession
 from crawlme.errors import Error
-from crawlme.sessions import BrowserSession
 
 
 def test_state_loads(tmp_path: Path) -> None:

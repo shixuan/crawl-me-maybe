@@ -8,6 +8,7 @@ from enum import Enum, auto
 from typing import Any
 
 from crawlme.analysis import Analyzer
+from crawlme.browser import BrowserSession
 from crawlme.checkpoint import Checkpointer
 from crawlme.config import Settings
 from crawlme.dedup import Grouper
@@ -38,7 +39,6 @@ from crawlme.scheduler.workers import (
     RankingWorker,
 )
 from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
-from crawlme.sessions import BrowserSession
 from crawlme.urls import Canonicalizer
 
 logger = logging.getLogger(__name__)

@@ -176,7 +176,7 @@ def test_session_browser(_installed, tmp_path):
 
     cfg = captured["cfg"]
     assert cfg.browser_storage_state == [state]
-    from crawlme.sessions import BrowserSession
+    from crawlme.browser import BrowserSession
 
     merged = BrowserSession.load(cfg.browser_storage_state).storage_state
     fetcher = _build_fetcher(cfg, storage_state=merged)
@@ -853,7 +853,7 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
     cfg = captured["cfg"]
     assert cfg.browser_storage_state == paths
     restored = Settings.model_validate(cfg.model_dump())
-    from crawlme.sessions import BrowserSession
+    from crawlme.browser import BrowserSession
 
     state = BrowserSession.load(restored.browser_storage_state).storage_state
     assert _build_fetcher(restored, storage_state=state)._browser._storage_state is state

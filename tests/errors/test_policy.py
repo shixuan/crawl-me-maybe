@@ -79,8 +79,8 @@ def test_repair_context_over_name():
 
 
 def test_missing_session_is_shared(tmp_path):
+    from crawlme.browser import BrowserSession
     from crawlme.errors import Error
-    from crawlme.sessions import BrowserSession
 
     with pytest.raises(Error) as caught:
         BrowserSession.load([str(tmp_path / "missing.json")])

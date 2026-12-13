@@ -18,12 +18,12 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from crawlme.browser import BrowserSession
 from crawlme.config import Settings
 from crawlme.digest import DispatchingFetcher, FetchError, PlaywrightFetcher
 from crawlme.errors import Kind
 from crawlme.pioneer import FrontierItem
 from crawlme.scheduler.pipelines.factory import _build_fetcher
-from crawlme.sessions import BrowserSession
 from crawlme.urls import URL
 
 
@@ -56,7 +56,6 @@ def test_session_splits(tmp_path) -> None:
 def test_lazy_launch() -> None:
     """Building a scheduler must not launch a browser."""
     f = PlaywrightFetcher(storage_state={"cookies": [], "origins": []})
-    assert f._context is None
     assert f._browser is None
 
 
@@ -124,9 +123,9 @@ async def test_renders_reuse(js_site: str) -> None:
         assert "free bubble tea today" in html, "JS-built content never rendered"
         assert "loading..." not in html, "returned the pre-render shell"
 
-        context = fetcher._context
+        context = fetcher._browser.context
         await fetcher.fetch(_item(js_site))
-        assert fetcher._context is context, "browser was rebuilt between fetches"
+        assert fetcher._browser.context is context, "browser was rebuilt between fetches"
     finally:
         await fetcher.aclose()
         await fetcher.aclose()
@@ -305,10 +304,9 @@ async def test_one_browser() -> None:
         nonlocal starts
         starts += 1
         await asyncio.sleep(0.01)  # a real launch is slow; that is the window
-        fetcher._context = object()  # type: ignore[assignment]
-        return fetcher._context
+        return SimpleNamespace(context=object())
 
-    fetcher._start_context = _count_start  # type: ignore[assignment]
+    fetcher._start_browser = _count_start  # type: ignore[assignment]
     await asyncio.gather(*(fetcher._ensure_context() for _ in range(5)))
     assert starts == 1
 
@@ -509,10 +507,9 @@ async def test_concurrent_pages(monkeypatch, cancel: bool) -> None:
         nonlocal starts
         starts += 1
         await asyncio.sleep(0)
-        fetcher._context = _Context()
-        return fetcher._context
+        return SimpleNamespace(context=_Context())
 
-    monkeypatch.setattr(fetcher, "_start_context", start)
+    monkeypatch.setattr(fetcher, "_start_browser", start)
     urls = [f"https://example.com/{i}" for i in range(3)]
     tasks = [asyncio.create_task(fetcher.fetch(_item(url))) for url in urls]
     try:
