@@ -109,16 +109,17 @@ async def test_search_failure_cleanup(cancelled):
 
 
 @pytest.mark.parametrize(
-    "seeds, platforms, warns",
+    "seeds, platforms, expected",
     [
-        (["https://www.reddit.com/r/toronto/"], ["instagram"], False),
-        ([], ["reddit"], False),
-        ([], ["instagram"], True),
-        (["https://www.instagram.com/shop/"], ["reddit"], True),
-        (["https://www.reddit.com/r/toronto/", "https://www.instagram.com/shop/"], [], True),
+        (["https://example.com/"], ["reddit"], set()),
+        (["https://www.reddit.com/r/toronto/"], ["instagram"], {"reddit"}),
+        ([], ["reddit"], {"reddit"}),
+        ([], ["instagram"], {"instagram"}),
+        (["https://www.instagram.com/shop/"], ["reddit"], {"instagram"}),
+        (["https://www.reddit.com/r/toronto/", "https://www.instagram.com/shop/"], [], {"instagram", "reddit"}),
     ],
 )
-async def test_missing_session_warns_only_for_selected_platforms(tmp_path, caplog, seeds, platforms, warns):
+async def test_missing_session_warns_only_for_selected_platforms(caplog, seeds, platforms, expected):
     from crawlme.config import Settings
     from crawlme.llm import Client
 
@@ -129,11 +130,12 @@ async def test_missing_session_warns_only_for_selected_platforms(tmp_path, caplo
     assert not caplog.records
     await expander.search(_goal(), seeds, 4)
     warnings = [record.getMessage() for record in caplog.records if "no session file found" in record.getMessage()]
-    assert len(warnings) == int(warns)
-    if warns:
-        assert "crawl session ./ig-session.json --feed instagram" in warnings[0]
-    if not seeds and platforms == ["instagram"]:
-        client.chat.assert_not_awaited()
+    assert len(warnings) == len(expected)
+    if "instagram" in expected:
+        assert any("crawl session ./ig-session.json --feed instagram" in message for message in warnings)
+    if "reddit" in expected:
+        assert any("crawl session ./reddit-session.json --feed reddit" in message for message in warnings)
+    client.chat.assert_not_awaited()
 
 
 async def test_search_refusal_skips_parsing_and_closes_fetcher():
@@ -239,10 +241,10 @@ async def test_search_count_controls_prompt_and_requests(count):
         return_value=SimpleNamespace(content=json.dumps({"queries": [f"query {i}" for i in range(6)]}), truncated=False)
     )
     with patch.object(Client, "from_settings_if_configured", return_value=client):
-        expander = _build_seed_expander(Settings(expand_search_count=count), storage_state=None)._search
+        session = {"cookies": [{"domain": ".reddit.com", "name": "session", "value": "test", "path": "/"}]}
+        expander = _build_seed_expander(Settings(expand_search_count=count), storage_state=session)._search
     adapter = MagicMock(
         PLATFORM="reddit",
-        NEEDS_SESSION=False,
         claims_url=MagicMock(return_value=True),
         search_url=MagicMock(return_value="https://www.reddit.com/search/?q=test"),
         problem=MagicMock(return_value=None),

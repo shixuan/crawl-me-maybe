@@ -24,7 +24,7 @@ from crawlme.pioneer.frontier import Frontier
 from crawlme.pioneer.prefilter import PreFilter
 from crawlme.pioneer.ranker import LLMRanker, Ranker
 from crawlme.pioneer.robots import RobotsPolicy
-from crawlme.platforms import ADAPTERS, FeedAdapter
+from crawlme.platforms import ADAPTERS, FeedAdapter, requires_session
 from crawlme.runtime import Limits, Progress, RunState, Stats, Tracker
 from crawlme.scheduler.pipelines.crawl import CrawlPipeline
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
@@ -284,7 +284,7 @@ def _payload_filter(settings: Settings) -> Callable[[str, str], bool] | None:
 def adapters_for(settings: Settings) -> list[FeedAdapter]:
     """Return registered adapters in priority order, excluding session-required ones without a session."""
     has_session = bool(settings.browser_storage_state)
-    return [a for a in ADAPTERS if has_session or not a.NEEDS_SESSION]
+    return [a for a in ADAPTERS if has_session or not requires_session(a.PLATFORM, "fetch")]
 
 
 def _build_harvester(settings: Settings, canonicalizer: Canonicalizer) -> Harvester:

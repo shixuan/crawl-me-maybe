@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from crawlme.digest import FetchResult, Page
-from crawlme.platforms import PageProblem, reddit
+from crawlme.platforms import PageProblem, reddit, requires_session
 from crawlme.urls import URL
 
 _DATA = Path(__file__).parent / "data"
@@ -99,9 +99,9 @@ def test_refusals_apart(html, expected):
     assert reddit.problem(html) is expected
 
 
-def test_no_session():
-    """Unlike Instagram: this is what lets a Reddit run go without one."""
-    assert reddit.NEEDS_SESSION is False
+def test_only_search_requires_session():
+    assert not requires_session(reddit.PLATFORM, "fetch")
+    assert requires_session(reddit.PLATFORM, "search")
 
 
 def test_shell_unclaimed():
@@ -118,7 +118,6 @@ def test_needs_render():
     """Two different requirements: anyone may read Reddit, but not
     without a browser."""
     assert reddit.NEEDS_RENDERING is True
-    assert reddit.NEEDS_SESSION is False
 
 
 def test_card_fields():

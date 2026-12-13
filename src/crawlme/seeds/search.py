@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 
 from crawlme import prompts
 from crawlme.llm import Client, RemoteError
-from crawlme.platforms import session_command, session_path
+from crawlme.platforms import requires_session, session_command, session_path
 
 if TYPE_CHECKING:
     from crawlme.digest.fetcher.base import Fetcher
@@ -155,7 +155,7 @@ class SeedSearch:
         if self._missing_session is not None:
             available = []
             for adapter in adapters:
-                if not adapter.NEEDS_SESSION:
+                if not requires_session(adapter.PLATFORM, "search"):
                     available.append(adapter)
                     continue
                 path = self._missing_session or session_path(adapter.PLATFORM)

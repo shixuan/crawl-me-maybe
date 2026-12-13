@@ -34,9 +34,6 @@ class FeedAdapter(Protocol):
     # Rendering and authentication are independent adapter requirements.
     NEEDS_RENDERING: bool
 
-    # Require saved login state before enabling this adapter.
-    NEEDS_SESSION: bool
-
     def next_page(self, html: str, url: str) -> str:
         """Return the next listing URL, or an empty string when exhausted."""
         ...

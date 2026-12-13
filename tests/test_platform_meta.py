@@ -17,5 +17,5 @@ def test_platform_metadata_matches_install_and_session_support():
         assert set(source["extras"]) <= extras.keys()
         if session := source.get("session"):
             assert platform in FEEDS
-            assert session["requirement"] in {"required", "optional"}
+            assert set(session["required_for"]) <= {"fetch", "search"}
             assert session["filename"]

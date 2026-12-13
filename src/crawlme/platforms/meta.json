@@ -3,11 +3,11 @@
   "reddit": {
     "label": "Reddit",
     "extras": ["browser"],
-    "session": {"requirement": "optional", "filename": "reddit-session.json"}
+    "session": {"required_for": ["search"], "filename": "reddit-session.json"}
   },
   "instagram": {
     "label": "Instagram",
     "extras": ["browser"],
-    "session": {"requirement": "required", "filename": "ig-session.json"}
+    "session": {"required_for": ["fetch", "search"], "filename": "ig-session.json"}
   }
 }

@@ -12,7 +12,7 @@ from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
-from crawlme.platforms import ADAPTERS, FEEDS, session_command
+from crawlme.platforms import ADAPTERS, FEEDS, requires_session, session_command
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
@@ -183,7 +183,7 @@ def _walled_platform(args: argparse.Namespace) -> str:
     """Find a declared seed platform that requires a saved session."""
     for url in _declared_seeds(args):
         for adapter in ADAPTERS:
-            if adapter.NEEDS_SESSION and adapter.claims_url(url):
+            if requires_session(adapter.PLATFORM, "fetch") and adapter.claims_url(url):
                 return str(adapter.PLATFORM)
     return ""
 

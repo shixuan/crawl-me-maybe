@@ -288,7 +288,9 @@ def session_help(sources: list[str], binaries: Path) -> None:
     crawl = binaries / ("crawl.exe" if os.name == "nt" else "crawl")
     for source in platforms:
         config = SOURCES[source]
-        print(f"{config['label']} ({config['session']['requirement']}) — run from the project folder:")
+        operations = config["session"]["required_for"]
+        requirement = "required for " + " and ".join(operations) if operations else "optional"
+        print(f"{config['label']} ({requirement}) — run from the project folder:")
         print(accent("  " + session_command(source, executable=str(crawl))))
     print("Log in in the browser that opens, then press Enter in the terminal.")
     print("Keep the browser open until you see 'saved'.")
