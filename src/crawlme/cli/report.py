@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from crawlme.analysis import CLASSIFICATIONS
 from crawlme.llm import Stage
-from crawlme.platforms import PageProblem
+from crawlme.platforms import SOURCES, PageProblem, SessionRequirement, session_command, session_path
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,37 @@ _REFUSALS = frozenset({"LOGIN_REQUIRED", "RATE_LIMITED", "FATAL"})
 def exit_code(stopping_reason: str | None) -> int:
     """Return 1 if any combined stop reason is a refusal or fatal error, otherwise 0."""
     return 1 if _REFUSALS.intersection((stopping_reason or "").split("+")) else 0
+
+
+def session_advice(
+    missing: dict[str, SessionRequirement] | None = None,
+    paths: Sequence[str] = (),
+    *,
+    file_path: str = "",
+    replace: bool = False,
+) -> str:
+    if not missing:
+        platforms = ", ".join(sorted(name for name, source in SOURCES.items() if "session" in source))
+        command = f"crawl session {shlex.quote(file_path)} --feed PLATFORM"
+        if replace:
+            action = "Log in again to replace this file"
+            command += " --force"
+        else:
+            action = "Check the path or create the missing file"
+        return (
+            f"{action} (replace PLATFORM with one of: {platforms}):\n"
+            f"    {command}\n"
+            "  Or use --session to specify another valid session file."
+        )
+
+    lines = []
+    for name, requirement in missing.items():
+        action = "crawling" if requirement.operation == "fetch" else "searching"
+        lines.append(f"{action} {name} needs a session.")
+        lines.append(f"  Create one with: {session_command(name)}")
+    files = [*paths, *(session_path(name) for name in missing)]
+    lines.append(f"  Rerun with --session {shlex.join(files)}")
+    return "\n".join(lines)
 
 
 def make_report(summary: dict[str, Any]) -> Report:

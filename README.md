@@ -140,6 +140,8 @@ Ctrl+C cancels active work and exits without draining LLM calls or running dedup
 crawl resume <task-id> --result-dir results
 ```
 
+Resume reloads the session files saved in the checkpoint. To replace the file list, use `crawl resume <task-id> --session ./ig-session.json`.
+
 Resume keeps the original goal, settings and recorded budgets; time spent stopped does not count. Work after the last checkpoint may repeat. Submitted LLM requests may still be billed after cancellation. Credentials come from the current environment. Older runs without recovery checkpoints cannot resume. A second Ctrl+C exits immediately.
 
 ### `crawl dedup <task-id>`

@@ -54,6 +54,7 @@ def create_crawl(
     llm_ranker: Ranker | None = None,
     analyzer: Analyzer | None = None,
     *,
+    session: BrowserSession | None = None,
     budget: TokenBudget | None = None,
     frontier: Frontier | None = None,
     tracking: Tracker | None = None,
@@ -81,7 +82,9 @@ def create_crawl(
     """Assemble crawl dependencies; explicit None disables ranker, seed_expander and grouper."""
     if tracking is not None and run_state is not None and tracking.state is not run_state:
         raise ValueError("run_state must be tracking.state when both are supplied")
-    session = BrowserSession.load(settings.browser_storage_state).storage_state or None
+    if session is None:
+        session = BrowserSession.load(settings.browser_storage_state)
+    storage_state = session.storage_state or None
     budget = budget if budget is not None else TokenBudget(goal.max_tokens if goal else 0)
     if tracking is None:
         run_state = (
@@ -111,7 +114,9 @@ def create_crawl(
         logger.info("ranking with the LLM")
     if isinstance(seed_expander, _Default):
         seed_expander = (
-            _build_seed_expander(settings, storage_state=session, budget=budget) if settings.expand_seeds else None
+            _build_seed_expander(settings, storage_state=storage_state, budget=budget)
+            if settings.expand_seeds
+            else None
         )
     if goal_enhancer is None:
         goal_enhancer = GoalEnhancer.from_settings(settings, budget=budget)
@@ -126,7 +131,7 @@ def create_crawl(
         )
     if fetch is None:
         if fetcher is None:
-            fetcher = _build_fetcher(settings, storage_state=session)
+            fetcher = _build_fetcher(settings, storage_state=storage_state)
         fetch = FetchWorker(
             fetcher,
             robots,

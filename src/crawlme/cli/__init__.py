@@ -13,6 +13,7 @@ from crawlme.cli import session
 from crawlme.cli.dedup import cmd_dedup
 from crawlme.cli.inspect import cmd_inspect
 from crawlme.cli.replay import cmd_replay
+from crawlme.cli.report import session_advice
 from crawlme.cli.resume import cmd_resume
 from crawlme.cli.run import cmd_run
 from crawlme.errors import Error
@@ -178,6 +179,15 @@ def main() -> None:
     resume_p = sub.add_parser("resume", help="Continue an interrupted crawl from its last checkpoint")
     resume_p.add_argument("task_id")
     resume_p.add_argument("--result-dir")
+    resume_p.add_argument(
+        "--session",
+        "--cookies",
+        dest="session",
+        nargs="+",
+        action="extend",
+        default=None,
+        help="Replace the checkpoint session files with these files; later files override duplicate entries",
+    )
     resume_p.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"])
     session.add_arguments(sub)
 
@@ -230,7 +240,12 @@ async def _dispatch(args: argparse.Namespace) -> None:
         elif cmd == "dedup":
             report = await cmd_dedup(args)
     except (Error, ValueError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        message = str(exc)
+        if isinstance(exc, Error) and exc.source == "session" and exc.code in {"session_missing", "session_invalid"}:
+            message += "\n  " + session_advice(
+                file_path=str(exc.details["path"]), replace=exc.code == "session_invalid"
+            )
+        print(f"Error: {message}", file=sys.stderr)
         raise SystemExit(1) from exc
     finally:
         await close_litellm_clients()

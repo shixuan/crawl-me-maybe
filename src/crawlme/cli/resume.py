@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from crawlme.browser import BrowserSession
 from crawlme.checkpoint import VERSION
 from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
@@ -54,9 +55,13 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         if (payload["ranking"] or payload["analysis"]) and not (cfg.llm_api_key or cfg.llm_base_url):
             raise ValueError("configure LLM credentials before resuming this run")
         cfg.analysis_enabled = payload["analysis"]
+        if args.session is not None:
+            cfg.browser_storage_state = args.session
+        session, _ = BrowserSession.prepare(cfg.browser_storage_state, requirements={})
         pipeline = create_crawl(
             cfg,
             goal=goal,
+            session=session,
             ranking_enabled=payload["ranking"],
             storage=storage,
             dedup_enabled=payload["dedup"],

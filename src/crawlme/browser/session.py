@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from crawlme.errors import Error, Kind, Scope
+
+if TYPE_CHECKING:
+    from crawlme.platforms import SessionRequirement
 
 
 class BrowserSession:
@@ -15,6 +19,16 @@ class BrowserSession:
 
     def __init__(self, storage_state: dict[str, Any]) -> None:
         self.storage_state = storage_state
+
+    @classmethod
+    def prepare(
+        cls, paths: list[str], requirements: dict[str, SessionRequirement]
+    ) -> tuple[BrowserSession, dict[str, SessionRequirement]]:
+        """Load once and check that stored data covers each required platform."""
+        session = cls.load(paths)
+        available = session.detect_platforms({name: req.domains for name, req in requirements.items()})
+        missing = {name: req for name, req in requirements.items() if name not in available}
+        return session, missing
 
     @classmethod
     def load(cls, paths: list[str]) -> BrowserSession:
@@ -70,9 +84,16 @@ class BrowserSession:
         platforms = set()
         for platform, domains in platform_domains.items():
             matched = self.filter_by_domain(domains).storage_state
-            if matched["cookies"] or any(origin.get("localStorage") for origin in matched["origins"]):
+            if _has_session_data(matched):
                 platforms.add(platform)
         return platforms
+
+
+def _has_session_data(state: dict[str, Any]) -> bool:
+    now = time.time()
+    return any(c.get("expires", -1) == -1 or c["expires"] > now for c in state.get("cookies", [])) or any(
+        origin.get("localStorage") for origin in state.get("origins", [])
+    )
 
 
 def _read(path: str) -> dict[str, Any]:
@@ -80,7 +101,7 @@ def _read(path: str) -> dict[str, Any]:
     p = Path(path)
     if not p.is_file():
         raise Error(
-            f"storage state file not found: {path}",
+            f"Session file not found: {path}",
             source="session",
             code="session_missing",
             scope=Scope.DEPENDENCY,
@@ -89,9 +110,9 @@ def _read(path: str) -> dict[str, Any]:
         )
     try:
         state = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
         raise Error(
-            f"storage state file is not readable JSON: {path}",
+            f"Session file is not readable JSON: {path}",
             source="session",
             code="session_invalid",
             scope=Scope.DEPENDENCY,
@@ -100,7 +121,7 @@ def _read(path: str) -> dict[str, Any]:
         ) from e
     if not isinstance(state, dict) or not (state.get("cookies") or state.get("origins")):
         raise Error(
-            f"storage state file has no cookies or origins: {path}",
+            f"Session file has no cookies or origins: {path}",
             source="session",
             code="session_invalid",
             scope=Scope.DEPENDENCY,
@@ -116,6 +137,7 @@ def _read(path: str) -> dict[str, Any]:
                 not isinstance(cookie, dict)
                 or not isinstance(cookie.get("name"), str)
                 or not isinstance(cookie.get("value"), str)
+                or not isinstance(cookie.get("expires", -1), (int, float))
             ):
                 raise ValueError
             if any(not isinstance(cookie.get(key, ""), str) for key in ("domain", "path", "partitionKey")):
@@ -133,11 +155,20 @@ def _read(path: str) -> dict[str, Any]:
                 raise ValueError
     except ValueError as exc:
         raise Error(
-            f"invalid cookies or origins in storage state file: {path}",
+            f"Invalid cookies or origins in session file: {path}",
             source="session",
             code="session_invalid",
             scope=Scope.DEPENDENCY,
             kind=Kind.INVALID_INPUT,
             details={"path": path},
         ) from exc
+    if state.get("cookies") and not _has_session_data(state):
+        raise Error(
+            f"All cookies in the session file have expired: {path}",
+            source="session",
+            code="session_invalid",
+            scope=Scope.DEPENDENCY,
+            kind=Kind.INVALID_INPUT,
+            details={"path": path},
+        )
     return state

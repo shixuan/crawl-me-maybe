@@ -7,17 +7,19 @@ import importlib.util
 import logging
 from pathlib import Path
 
+from crawlme.browser import BrowserSession
 from crawlme.cli.cutoff import read_cutoff
-from crawlme.cli.report import Report, make_report
+from crawlme.cli.report import Report, make_report, session_advice
 from crawlme.config import Settings
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
-from crawlme.platforms import ADAPTERS, FEEDS, requires_session, session_command
+from crawlme.platforms import FEEDS, resolve_sessions
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
 from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.pipelines.factory import create_crawl
+from crawlme.seeds.search import select_search_adapters
 from crawlme.seeds.sources import create_source, declared_seeds
 
 logger = logging.getLogger(__name__)
@@ -44,8 +46,6 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if args.session is not None:
         # A session supplies browser state without forcing browser fetching for every URL.
         cfg.browser_storage_state = args.session
-    _check_session(args, cfg.browser_storage_state)
-    _check_extras(cfg, args)
     if args.log_level is not None:
         cfg.log_level = args.log_level
     # Apply final CLI settings even if logging was already configured.
@@ -56,15 +56,24 @@ async def cmd_run(args: argparse.Namespace) -> Report:
         raise ValueError(f"Unknown search platforms: {', '.join(sorted(unknown))}. Choose from: {', '.join(FEEDS)}")
     if platforms:
         cfg.expand_seeds = True
-        seeds = _declared_seeds(args)
-        inferred = {name for name, adapter in FEEDS.items() if any(adapter.claims_url(url) for url in seeds)}
-        if seeds and set(platforms) != inferred:
+        cfg.search_platforms = platforms
+    seeds = _declared_seeds(args)
+    search: list[str] = []
+    if cfg.expand_seeds:
+        search = [a.PLATFORM for a in select_search_adapters(FEEDS.values(), seeds, cfg.search_platforms)]
+        if platforms and seeds and set(platforms) != set(search):
             logger.warning(
                 "--platform %s conflicts with supplied seeds; using seed platforms (%s)",
                 ",".join(platforms),
-                ",".join(sorted(inferred)) or "no platform search; source proposals only",
+                ",".join(sorted(search)) or "no platform search; source proposals only",
             )
-        cfg.search_platforms = platforms
+    if not cfg.expand_seeds_count or not (cfg.llm_api_key or cfg.llm_base_url):
+        search = []
+    required = resolve_sessions(seeds, search)
+    session, missing = BrowserSession.prepare(cfg.browser_storage_state, required)
+    if missing:
+        raise ValueError(session_advice(missing, cfg.browser_storage_state))
+    _check_extras(cfg, args)
     goal = Goal(prompt=args.prompt)
     if args.draining:
         if args.max_pages is not None and args.max_pages > 0:
@@ -98,6 +107,7 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     pipeline = create_crawl(
         cfg,
         goal=goal,
+        session=session,
         ranking_enabled=True,
         dedup_enabled=getattr(args, "dedup", "on") == "on",
     )
@@ -126,7 +136,9 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     )
 
     await engine.run(CrawlInput(goal, task))
-    return make_report({**pipeline.summary(), "session": cfg.browser_storage_state, "platform": _walled_platform(args)})
+    return make_report(
+        {**pipeline.summary(), "session": cfg.browser_storage_state, "platform": next(iter(required), "")}
+    )
 
 
 # Map missing dependencies to install instructions.
@@ -159,33 +171,9 @@ def _check_extras(cfg: Settings, args: argparse.Namespace) -> None:
     raise ValueError("\n".join(lines))
 
 
-def _check_session(args: argparse.Namespace, paths: list[str]) -> None:
-    """Require session input for declared platforms that need login."""
-    if paths:
-        return
-    walled = _walled_platform(args)
-    if not walled:
-        return
-    raise ValueError(
-        f"crawling {walled} needs a session.\n"
-        "  Without one this is a logged-out visitor, and a login-walled\n"
-        "  platform answers with its login page, not with nothing.\n"
-        f"  Make one with:  {session_command(walled)}"
-    )
-
-
 def _looks_like_a_feed(url: str) -> bool:
     """Recognize common feed URL shapes for an early dependency check."""
     return any(hint in url.lower() for hint in ("rss", "atom", "/feed", "feed.xml", "feeds/"))
-
-
-def _walled_platform(args: argparse.Namespace) -> str:
-    """Find a declared seed platform that requires a saved session."""
-    for url in _declared_seeds(args):
-        for adapter in ADAPTERS:
-            if requires_session(adapter.PLATFORM, "fetch") and adapter.claims_url(url):
-                return str(adapter.PLATFORM)
-    return ""
 
 
 def _declared_seeds(args: argparse.Namespace) -> list[str]:

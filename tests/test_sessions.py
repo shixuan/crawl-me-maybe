@@ -7,6 +7,7 @@ import pytest
 
 from crawlme.browser import BrowserSession
 from crawlme.errors import Error
+from crawlme.platforms import SessionRequirement
 
 
 def test_state_loads(tmp_path: Path) -> None:
@@ -112,3 +113,28 @@ def test_session_platforms_match_domain_boundaries_and_ignore_empty_origins():
     assert BrowserSession(state).detect_platforms(domains) == set()
     state["cookies"].append({"domain": "login.example.net"})
     assert BrowserSession(state).detect_platforms(domains) == {"example"}
+
+
+def test_prepare_reports_only_uncovered_platforms(tmp_path):
+    path = tmp_path / "custom.json"
+    path.write_text(json.dumps({"cookies": [{"name": "s", "value": "x", "domain": ".example.org"}]}))
+    paths = [str(path)]
+    fetch = SessionRequirement("fetch", ("example.org",))
+    search = SessionRequirement("search", ("example.net",))
+    session, missing = BrowserSession.prepare(paths, {"first": fetch, "second": search})
+    assert missing == {"second": search}
+    assert session.storage_state["cookies"][0]["value"] == "x"
+    _, missing = BrowserSession.prepare(paths, {"first": fetch})
+    assert missing == {}
+
+
+def test_expired_cookies_do_not_mask_usable_session_data(monkeypatch):
+    monkeypatch.setattr("crawlme.browser.session.time.time", lambda: 100)
+    cookies = [{"domain": ".example.org", "expires": 99}]
+    domains = {"example": ("example.org",)}
+    session = BrowserSession({"cookies": cookies})
+    assert session.detect_platforms(domains) == set()
+    for expires in (-1, 101):
+        cookies.append({"domain": ".example.org", "expires": expires})
+        assert session.detect_platforms(domains) == {"example"}
+        cookies.pop()
