@@ -120,6 +120,7 @@ async def test_search_failure_cleanup(cancelled):
     ],
 )
 async def test_missing_session_warns_only_for_selected_platforms(caplog, seeds, platforms, expected):
+    caplog.set_level("WARNING", logger="crawlme.seeds.search")
     from crawlme.config import Settings
     from crawlme.llm import Client
 

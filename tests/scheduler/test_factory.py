@@ -382,8 +382,8 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch):
     from crawlme.scheduler.pipelines import factory
 
     state = {"cookies": [{"name": "s", "value": "secret", "domain": ".reddit.com", "path": "/"}], "origins": []}
-    loader = MagicMock(return_value=state)
-    monkeypatch.setattr(factory, "load_sessions", loader)
+    loader = MagicMock(return_value=factory.BrowserSession(state))
+    monkeypatch.setattr(factory.BrowserSession, "load", loader)
     fetcher_builder = MagicMock(return_value=MagicMock())
     expander_builder = MagicMock(return_value=MagicMock())
     monkeypatch.setattr(factory, "_build_fetcher", fetcher_builder)

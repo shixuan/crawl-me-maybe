@@ -23,7 +23,7 @@ from crawlme.digest import DispatchingFetcher, FetchError, PlaywrightFetcher
 from crawlme.errors import Kind
 from crawlme.pioneer import FrontierItem
 from crawlme.scheduler.pipelines.factory import _build_fetcher
-from crawlme.sessions import load_sessions
+from crawlme.sessions import BrowserSession
 from crawlme.urls import URL
 
 
@@ -42,7 +42,7 @@ def test_session_splits(tmp_path) -> None:
     platform's cookies, so it takes the cheap route."""
     sess = tmp_path / "s.json"
     sess.write_text('{"cookies": [{"name": "s", "value": "v"}], "origins": []}')
-    state = load_sessions([str(sess)])
+    state = BrowserSession.load([str(sess)]).storage_state
     built = _build_fetcher(Settings(browser_storage_state=str(sess)), storage_state=state)
     assert isinstance(built, DispatchingFetcher)
     # Routing, not install detection: without playwright the dispatcher

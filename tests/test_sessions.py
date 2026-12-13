@@ -6,13 +6,13 @@ from pathlib import Path
 import pytest
 
 from crawlme.errors import Error
-from crawlme.sessions import load_sessions
+from crawlme.sessions import BrowserSession
 
 
 def test_state_loads(tmp_path: Path) -> None:
     p = tmp_path / "session.json"
     p.write_text(json.dumps({"cookies": [{"name": "sessionid", "value": "x"}], "origins": []}))
-    assert load_sessions([str(p)])["cookies"][0]["name"] == "sessionid"
+    assert BrowserSession.load([str(p)]).storage_state["cookies"][0]["name"] == "sessionid"
 
 
 @pytest.mark.parametrize(
@@ -33,7 +33,7 @@ def test_state_bad_path(tmp_path: Path, content, match) -> None:
     if content is not None:
         p.write_text(content)
     with pytest.raises(Error, match=match):
-        load_sessions([str(p)])
+        BrowserSession.load([str(p)])
 
 
 def test_sessions_merge_in_order_without_changing_files(tmp_path):
@@ -58,7 +58,7 @@ def test_sessions_merge_in_order_without_changing_files(tmp_path):
     contents = [json.dumps(first), json.dumps(second)]
     for path, content in zip(paths, contents):
         path.write_text(content)
-    result = load_sessions([str(path) for path in paths])
+    result = BrowserSession.load([str(path) for path in paths]).storage_state
     assert len(result["cookies"]) == 4
     assert result["cookies"][0]["value"] == "new"
     assert result["cookies"][1]["partitionKey"] == "https://example.com"
@@ -77,11 +77,38 @@ def test_multiple_sessions_reject_invalid_file(tmp_path, bad):
     invalid = tmp_path / "invalid.json"
     invalid.write_text(bad)
     with pytest.raises(Error, match=r"invalid\.json"):
-        load_sessions([str(good), str(invalid)])
+        BrowserSession.load([str(good), str(invalid)])
 
 
 def test_multiple_sessions_reject_missing_file(tmp_path):
     good = tmp_path / "good.json"
     good.write_text('{"cookies": [{"name": "s", "value": "ok"}]}')
     with pytest.raises(Error, match=r"missing\.json"):
-        load_sessions([str(good), str(tmp_path / "missing.json")])
+        BrowserSession.load([str(good), str(tmp_path / "missing.json")])
+
+
+def test_session_platforms_use_stored_domains_across_files(tmp_path):
+    domains = {"reddit": ("reddit.com",), "instagram": ("instagram.com",)}
+    first = tmp_path / "custom.json"
+    second = tmp_path / "other.json"
+    cookie = {"name": "id", "value": "x", "domain": ".REDDIT.com"}
+    origin = {"origin": "https://www.instagram.com", "localStorage": [{"name": "token", "value": "x"}]}
+    first.write_text(json.dumps({"cookies": [cookie]}))
+    second.write_text(json.dumps({"origins": [origin]}))
+    assert BrowserSession.load([]).detect_platforms(domains) == set()
+    assert BrowserSession.load([str(first)]).detect_platforms(domains) == {"reddit"}
+    assert BrowserSession.load([str(second)]).detect_platforms(domains) == {"instagram"}
+    assert BrowserSession.load([str(first), str(second)]).detect_platforms(domains) == set(domains)
+    first.write_text(json.dumps({"cookies": [cookie], "origins": [origin]}))
+    assert BrowserSession.load([str(first)]).detect_platforms(domains) == set(domains)
+
+
+def test_session_platforms_match_domain_boundaries_and_ignore_empty_origins():
+    domains = {"example": ("example.com", "example.net")}
+    state = {
+        "cookies": [{"domain": ".notexample.com"}, {"domain": "example.net.other.org"}],
+        "origins": [{"origin": "https://example.com", "localStorage": []}],
+    }
+    assert BrowserSession(state).detect_platforms(domains) == set()
+    state["cookies"].append({"domain": "login.example.net"})
+    assert BrowserSession(state).detect_platforms(domains) == {"example"}

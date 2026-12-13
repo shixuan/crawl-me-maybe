@@ -38,7 +38,7 @@ from crawlme.scheduler.workers import (
     RankingWorker,
 )
 from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
-from crawlme.sessions import load_sessions
+from crawlme.sessions import BrowserSession
 from crawlme.urls import Canonicalizer
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ def create_crawl(
     """Assemble crawl dependencies; explicit None disables ranker, seed_expander and grouper."""
     if tracking is not None and run_state is not None and tracking.state is not run_state:
         raise ValueError("run_state must be tracking.state when both are supplied")
-    session = load_sessions(settings.browser_storage_state)
+    session = BrowserSession.load(settings.browser_storage_state).storage_state or None
     budget = budget if budget is not None else TokenBudget(goal.max_tokens if goal else 0)
     if tracking is None:
         run_state = (

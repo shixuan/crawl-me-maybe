@@ -80,10 +80,10 @@ def test_repair_context_over_name():
 
 def test_missing_session_is_shared(tmp_path):
     from crawlme.errors import Error
-    from crawlme.sessions import load_sessions
+    from crawlme.sessions import BrowserSession
 
     with pytest.raises(Error) as caught:
-        load_sessions([str(tmp_path / "missing.json")])
+        BrowserSession.load([str(tmp_path / "missing.json")])
     assert caught.value.scope == Scope.DEPENDENCY
     assert ErrorPolicy().decide(caught.value, context()).action == Action.ABORT
 

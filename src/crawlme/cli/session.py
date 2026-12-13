@@ -11,10 +11,10 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
 
 from crawlme.errors import Error, Kind
 from crawlme.platforms import FEEDS, SOURCES
+from crawlme.sessions import BrowserSession
 
 # How often to ask whether the login window is still there.
 _CLOSE_POLL_SECONDS = 0.5
@@ -160,16 +160,7 @@ async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = N
                 with contextlib.suppress(Exception):
                     await browser.close()
     if cdp_url:
-        domain = FEEDS[feed].DOMAIN
-
-        def belongs(host: str) -> bool:
-            host = host.lstrip(".").lower()
-            return host == domain or host.endswith("." + domain)
-
-        state = {
-            "cookies": [c for c in state.get("cookies", []) if belongs(c.get("domain", ""))],
-            "origins": [o for o in state.get("origins", []) if belongs(urlsplit(o["origin"]).hostname or "")],
-        }
+        state = BrowserSession(state).filter_by_domain((FEEDS[feed].DOMAIN,)).storage_state
     return state
 
 
