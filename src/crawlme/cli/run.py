@@ -136,9 +136,10 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     )
 
     await engine.run(CrawlInput(goal, task))
-    return make_report(
-        {**pipeline.summary(), "session": cfg.browser_storage_state, "platform": next(iter(required), "")}
-    )
+    summary = pipeline.summary()
+    if adapter := FEEDS.get(summary.get("refused_platform", "")):
+        summary["session_files"], summary["shared_session"] = session.files_for_domain(adapter.DOMAIN)
+    return make_report(summary)
 
 
 # Map missing dependencies to install instructions.

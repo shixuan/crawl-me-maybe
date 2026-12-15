@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -646,22 +647,50 @@ def test_session_sets_no_depth(_installed, tmp_path, flags, expected_depth):
     assert captured["goal"].depth_limit == expected_depth
 
 
-def test_login_refusal_advice():
-    """The stop code is for a machine. This is the one ending with an
-    obvious next step, and the run cannot say it any other way."""
-    from crawlme.cli.report import format_summary
+@pytest.mark.parametrize(
+    "domains, platform, expected",
+    [
+        ([["reddit.com"], [".Instagram.com"]], "instagram", "--feed instagram --force"),
+        ([["instagram.com"], [".reddit.com"]], "reddit", "--feed reddit --force"),
+        ([["instagram.com"], ["www.instagram.com"]], "instagram", "These files contain Instagram data"),
+        ([["instagram.com", "reddit.com"]], "instagram", "could remove data for other sites"),
+        ([["instagram.com", "other.org"]], "instagram", "could remove data for other sites"),
+        ([["notinstagram.com"]], "instagram", "No session file could be matched"),
+        ([["instagram.com"]], "", "crawl session --help"),
+    ],
+)
+def test_login_refusal_advice(tmp_path, domains, platform, expected, capsys, _installed):
+    paths = []
+    for index, hosts in enumerate(domains):
+        path = tmp_path / f"custom {index}.json"
+        cookies = [{"domain": host, "name": "id", "value": "secret"} for host in hosts]
+        path.write_text(json.dumps({"cookies": cookies}))
+        paths.append(str(path))
+    summary = {"state": "COMPLETED", "reason": "LOGIN_REQUIRED", "refused_platform": platform}
 
-    out = format_summary(
-        {"state": "COMPLETED", "reason": "LOGIN_REQUIRED", "session": ["./ig.json"], "platform": "instagram"}
-    )
-    assert "crawl session ./ig.json --feed instagram --force" in out
+    def capture(cfg, goal=None, **overrides):
+        pipeline = _capturing_factory({})(cfg, goal, **overrides)
+        pipeline.summary.return_value = summary
+        return pipeline
 
-
-def test_missing_session_advice():
-    from crawlme.cli.report import format_summary
-
-    out = format_summary({"state": "COMPLETED", "reason": "LOGIN_REQUIRED"})
-    assert "crawl session" in out
+    with (
+        patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", "--session", *paths]),
+        patch("crawlme.cli.run.create_crawl", side_effect=capture),
+        pytest.raises(SystemExit) as error,
+    ):
+        main()
+    assert error.value.code == 1
+    assert "secret" not in json.dumps(summary)
+    out = capsys.readouterr().out
+    assert expected in out
+    assert "secret" not in out
+    if "--force" in expected:
+        assert f"crawl session '{paths[1]}' {expected}" in out
+        assert paths[0] not in out
+    else:
+        assert "--force" not in out
+        if len(paths) > 1:
+            assert all(path in out for path in paths)
 
 
 def test_unjudged_page_count():

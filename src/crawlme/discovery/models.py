@@ -20,3 +20,4 @@ class Harvest:
     # The listing was read without the platform's own answer, so it holds
     # whatever the markup had rather than what the account has now.
     degraded: bool = False
+    platform: str = ""

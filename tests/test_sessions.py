@@ -138,3 +138,16 @@ def test_expired_cookies_do_not_mask_usable_session_data(monkeypatch):
         cookies.append({"domain": ".example.org", "expires": expires})
         assert session.detect_platforms(domains) == {"example"}
         cookies.pop()
+
+
+def test_session_files_keep_original_domains_after_merge(tmp_path):
+    first, second = tmp_path / "first.json", tmp_path / "second.json"
+    cookie = {"domain": ".Example.org", "name": "id", "value": "first"}
+    origin = {"origin": "https://login.example.net", "localStorage": [{"name": "id", "value": "x"}]}
+    first.write_text(json.dumps({"cookies": [cookie], "origins": [origin]}))
+    second.write_text(json.dumps({"cookies": [{**cookie, "value": "second"}]}))
+    session = BrowserSession.load([str(first), str(second)])
+    assert session.files_for_domain("example.org") == ([str(first), str(second)], True)
+    assert session.files_for_domain("example.net") == ([str(first)], True)
+    assert session.files_for_domain("other.org") == ([], False)
+    assert session.storage_state["cookies"][0]["value"] == "second"

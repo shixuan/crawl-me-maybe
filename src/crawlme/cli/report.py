@@ -122,18 +122,33 @@ def stage_lines(s: dict[str, Any]) -> list[str]:
 
 
 def _refusal_advice(s: dict[str, Any]) -> list[str]:
-    """Return recovery instructions for recognized refusal codes."""
+    """Only suggest replacing a file when it is the sole match and contains no other domains."""
     if "LOGIN_REQUIRED" not in str(s.get("reason", "")):
         return []
-    sessions = s.get("session") or []
-    path = sessions[0] if len(sessions) == 1 else "./session.json"
-    platform = s.get("platform") or ""
-    feed = f" --feed {platform}" if platform else ""
-    return [
-        _RULE,
-        "the platform asked for a login. Make a fresh session with:",
-        f"  crawl session {path}{feed} --force",
-    ]
+    platform = s.get("refused_platform", "")
+    if platform not in SOURCES or "session" not in SOURCES[platform]:
+        return [
+            _RULE,
+            "A platform requested a login. Run crawl session --help for login instructions.",
+            "Use --session to supply valid session files.",
+        ]
+
+    name = SOURCES[platform]["label"]
+    paths = s.get("session_files", [])
+    lines = [_RULE, f"{name} requires you to log in again."]
+    if len(paths) == 1 and s.get("shared_session") is False:
+        lines.extend(["Refresh your session with:", f"  {session_command(platform, paths[0])} --force"])
+        return lines
+
+    if len(paths) > 1:
+        lines.append(f"These files contain {name} data. Check which one to refresh:")
+        lines.extend(f"  {path}" for path in paths)
+    elif paths:
+        lines.append(f"Replacing {paths[0]} could remove data for other sites.")
+    else:
+        lines.append(f"No session file could be matched to {name}.")
+    lines.append(f"Use crawl session with --feed {platform} to save a separate file, then pass it last to --session.")
+    return lines
 
 
 def _own_seed_lines(s: dict[str, Any]) -> list[str]:

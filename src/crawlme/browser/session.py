@@ -19,6 +19,7 @@ class BrowserSession:
 
     def __init__(self, storage_state: dict[str, Any]) -> None:
         self.storage_state = storage_state
+        self._file_domains: dict[str, set[str]] = {}
 
     @classmethod
     def prepare(
@@ -37,9 +38,12 @@ class BrowserSession:
             return cls({})
         cookies: dict[tuple[str, str, str, str], dict[str, Any]] = {}
         origins: dict[str, dict[str, Any]] = {}
+        file_domains: dict[str, set[str]] = {}
         for path in paths:
             state = _read(path)
+            domains = file_domains.setdefault(path, set())
             for cookie in state.get("cookies", []):
+                domains.add(cookie.get("domain", "").lower().strip("."))
                 key = (
                     cookie["name"],
                     cookie.get("domain", ""),
@@ -48,27 +52,35 @@ class BrowserSession:
                 )
                 cookies[key] = cookie
             for origin in state.get("origins", []):
+                domains.add(_origin_host(origin["origin"]))
                 previous = origins.get(origin["origin"], {})
                 storage = {item["name"]: item for item in previous.get("localStorage", [])}
                 storage.update({item["name"]: item for item in origin.get("localStorage", [])})
                 origins[origin["origin"]] = {**previous, **origin, "localStorage": list(storage.values())}
-        return cls({"cookies": list(cookies.values()), "origins": list(origins.values())})
+        session = cls({"cookies": list(cookies.values()), "origins": list(origins.values())})
+        session._file_domains = file_domains
+        return session
+
+    def files_for_domain(self, domain: str) -> tuple[list[str], bool]:
+        """Return matching paths and whether any also contain data outside this domain."""
+        paths = []
+        shared = False
+        for path, hosts in self._file_domains.items():
+            if any(_matches(host, domain) for host in hosts):
+                paths.append(path)
+                if not all(_matches(host, domain) for host in hosts):
+                    shared = True
+        return paths, shared
 
     def filter_by_domain(self, domains: tuple[str, ...]) -> BrowserSession:
         """Keep only cookies and origins belonging to the given domains or their subdomains."""
-        roots = {domain.lower().strip(".") for domain in domains if domain.strip(".")}
 
         def matches(host: str) -> bool:
-            host = host.lower().strip(".")
-            return host in roots or any(host.endswith("." + root) for root in roots)
+            return any(_matches(host, domain) for domain in domains)
 
         origins = []
         for origin in self.storage_state.get("origins", []):
-            try:
-                host = urlsplit(origin["origin"]).hostname
-            except ValueError:
-                continue
-            if host and matches(host):
+            if matches(_origin_host(origin["origin"])):
                 origins.append(origin)
         return BrowserSession(
             {
@@ -87,6 +99,19 @@ class BrowserSession:
             if _has_session_data(matched):
                 platforms.add(platform)
         return platforms
+
+
+def _origin_host(origin: str) -> str:
+    try:
+        return (urlsplit(origin).hostname or "").lower().strip(".")
+    except ValueError:
+        return ""
+
+
+def _matches(host: str, domain: str) -> bool:
+    host = host.lower().strip(".")
+    domain = domain.lower().strip(".")
+    return bool(domain) and (host == domain or host.endswith("." + domain))
 
 
 def _has_session_data(state: dict[str, Any]) -> bool:

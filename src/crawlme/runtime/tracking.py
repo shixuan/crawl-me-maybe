@@ -45,7 +45,7 @@ class Tracker:
 
     def discovered(self, page: Page, item: FrontierItem, harvest: Harvest) -> str | None:
         if harvest.problem is not None:
-            self.problem(harvest.problem)
+            self.problem(harvest.problem, harvest.platform)
         candidates = harvest.candidates
         if harvest.listing:
             self.state.listing_completed(empty=not candidates)
@@ -153,12 +153,12 @@ class Tracker:
             return
         self.state.page_contexts.setdefault(url_key, {}).update(fields)
 
-    def problem(self, problem: PageProblem) -> None:
+    def problem(self, problem: PageProblem, platform: str = "") -> None:
         """Count unavailable pages and record run-wide platform refusals."""
         stats = self.state.stats
         stats.not_content[problem.value] = stats.not_content.get(problem.value, 0) + 1
         if problem.refuses_the_run and not self.state.progress.refused_by:
-            self.state.record_refusal(problem.value)
+            self.state.record_refusal(problem.value, platform)
             logger.warning("crawl.refused problem=%s pages=%d", problem.value, self.state.progress.pages_fetched)
 
 
