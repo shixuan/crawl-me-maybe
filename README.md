@@ -15,90 +15,119 @@ An LLM-powered crawler that turns a plain-language goal into structured results 
 
 Currently supported sources include Instagram, Reddit, websites, and RSS feeds.
 
-## Install
+## Quick start
 
-Requires Python 3.10 or later. For guided setup, run `python3 scripts/wizard.py` from this checkout.
+Use Python 3.10+ and your model provider’s API key. Run these commands from the project folder (macOS or Linux).
 
-For manual setup:
+**1. Run the setup wizard**
 
 ```bash
-pip install -e .
+python3 scripts/wizard.py
 ```
 
-Optional formats and browser support:
+Choose your model, enter your API key and press Enter at **Optional sources** for web pages only.
+
+**2. Crawl one page**
 
 ```bash
-pip install -e '.[rss,browser]'
+source .venv/bin/activate
+crawl run "Find Python list methods and describe what each one does" \
+  --seeds https://docs.python.org/3/tutorial/datastructures.html --page-budget 1
+```
+
+**3. View the results**
+
+```bash
+python dashboard/serve.py
+```
+
+Open [the dashboard](http://127.0.0.1:8765) and select the latest run to see the extracted methods and their source.
+
+[Manual installation](#install) · [Reddit, Instagram and RSS](#source-examples) · [CLI reference](#cli)
+
+## Install
+
+The wizard installs dependencies in `.venv` and saves model settings in `.env`. To add sources later, rerun `python3 scripts/wizard.py` and select **Keep existing settings**.
+
+For manual setup on macOS or Linux, run these commands from the project folder. The last command preserves an existing `.env` file.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+cp -n .env.example .env
+```
+
+Set `LLM_MODEL` and `LLM_API_KEY` in `.env`. For a custom endpoint, set `LLM_BASE_URL` as well. Without an API key or endpoint, the crawler can fetch pages but skips model-based search, ranking and extraction.
+
+In Windows PowerShell, run `py scripts/wizard.py` and activate with `.\.venv\Scripts\Activate.ps1`.
+
+## Source examples
+
+| Source | Extra | Session for a seed URL | Session for platform search |
+|---|---|---|---|
+| Web pages | None | No | — |
+| RSS / Atom | `rss` | No | — |
+| Reddit | `browser` | No | Required |
+| Instagram | `browser` | Required | Required |
+
+Platform search needs a configured model and a positive `EXPAND_SEEDS_COUNT` (default `12`).
+
+### Reddit and Instagram
+
+If you skipped these sources in the wizard, install browser support in your active environment.
+
+```bash
+python -m pip install -e '.[browser]'
 playwright install chromium
 ```
 
-Configure the LLM using [`.env.example`](.env.example). Without an API key or base URL, the crawler fetches pages but skips goal enhancement, LLM ranking and analysis.
-
-## Quick start
-
-**Instagram** requires the `browser` extra and a saved login session:
-
-Create a login session file by using `crawl session`
-```bash
-crawl session ./ig-session.json --feed instagram
-```
-
-```bash
-crawl run "merchants giving something away, with the shop, offer and deadline" \
-  --seeds "seeds.json" \
-  --session ig-session.json \
-  --max-relevant 40 --page-budget 150 --since "2 weeks" \
-  --ignore-robots
-```
-
-**Reddit** requires the `browser` extra.
+**Read a subreddit** directly without a session.
 
 ```bash
 crawl run "Toronto events this weekend, with the place and date" \
-  --seeds "https://www.reddit.com/r/askTO/" \
-  --max-relevant 20 --page-budget 60 \
-  --ignore-robots
+  --seeds https://www.reddit.com/r/askTO/ --page-budget 10
 ```
 
-**RSS** requires the `rss` extra.
+**Read an Instagram profile** with a saved login. Replace `ACCOUNT` with the profile name. After logging in, return to the terminal and press Enter while the browser is still open.
 
 ```bash
-crawl run "language features shipped this year, with the version that carries each" \
-  --seeds "https://blog.rust-lang.org/feed.xml,https://go.dev/blog/feed.atom" \
-  --max-relevant 20
+crawl session ./ig-session.json --feed instagram
+crawl run "Find upcoming events, with dates and locations" \
+  --seeds https://www.instagram.com/ACCOUNT/ --session ./ig-session.json --page-budget 10
 ```
 
-**Web pages**
+**Search both platforms** without supplying seed URLs. Keep the Instagram session from above and create a Reddit session. If login fails, follow the [manual browser guide](docs/cdp-session.md).
 
 ```bash
-crawl run "recent funding news for AI startups" \
-  --seeds "https://news.ycombinator.com,https://techcrunch.com" \
-  --max-relevant 40 --page-budget 200
+crawl session ./reddit-session.json --feed reddit
+crawl run "Toronto events this weekend, with the place and date" \
+  --platform instagram,reddit --session ./ig-session.json ./reddit-session.json --page-budget 10
 ```
 
-**Start without seeds** by choosing platforms to search. `--platform` enables seed expansion and requires the `browser` extra. Instagram also needs a saved session.
+`--platform` enables seed expansion. With `--seeds`, the seed URLs determine which platforms to search. Adding `--expand-seeds` to the subreddit example enables Reddit search, so include `--session ./reddit-session.json`. A conflicting `--platform` produces a warning.
+
+If search returns no usable posts, the crawler tries model-proposed sources and verifies them. Without seeds, proposals stay on the requested platforms.
+
+### RSS and Atom
+
+Install the `rss` extra if you skipped it in the wizard.
 
 ```bash
-crawl run "Toronto merchants giving away free samples" \
-  --platform instagram,reddit --session ./ig-session.json \
-  --since "2 weeks" --page-budget 100
+python -m pip install -e '.[rss]'
+crawl run "Rust releases and their new features" --seeds https://blog.rust-lang.org/feed.xml --page-budget 10
 ```
 
-With `--seeds`, expansion uses the platforms inferred from those URLs. A conflicting `--platform` is ignored with a warning. Search falls back to verified model-proposed sources if it returns no usable posts; without seeds, those proposals stay on the requested platforms.
+## View results
 
-**Read results** using the task ID printed by the run:
+The [dashboard](#quick-start) reads `results/` by default. Use `--port` or `--results-dir` to change its port or results directory.
+
+To inspect or export results in the terminal, replace `<task-id>` with the value printed next to `task` at the end of the run.
 
 ```bash
 crawl inspect <task-id> --during "1 week"
 crawl inspect <task-id> --export json
 ```
-
-Alternatively, you can simply launch the dashboard and manage everything from there:
-```bash
-python dashboard/serve.py
-```
-
-The dashboard opens at `http://127.0.0.1:8765`. Use `--port` or `--results-dir` to change its port or results directory.
 
 ## CLI
 
@@ -116,7 +145,7 @@ Name the fields you want in the prompt, such as “shop, offer and deadline”. 
 | `--since` | none | Publication cutoff, e.g. `"2 weeks"` or `2026-08-01`, overriding any cutoff inferred from the prompt |
 | `--draining` | off | Disable the page limit. Other budgets and stop conditions still apply |
 | `--fetcher` | per URL | `http` uses HTTP with automatic platform rendering. `browser` renders everything |
-| `--session` | none | One or more Playwright storage-state files, merged in order; later files win conflicts. Defaults the domain budget to unlimited |
+| `--session` | none | One or more [saved sessions](#using-saved-sessions), merged in order. Sets the domain budget to unlimited unless explicitly set |
 | `--ignore-robots` | off | Bypass robots.txt rules and requested delays |
 | `--max-relevant` | `0` | Relevant-page target before grouping (`0` disables). In-flight analysis may overshoot |
 | `--page-budget` | `500` | Maximum pages (`0` means unlimited). A positive value conflicts with `--draining` |
@@ -140,9 +169,9 @@ Ctrl+C cancels active work and exits without draining LLM calls or running dedup
 crawl resume <task-id> --result-dir results
 ```
 
-Resume reloads the session files saved in the checkpoint. To replace the file list, use `crawl resume <task-id> --session ./ig-session.json`.
+The checkpoint stores session file paths. Resume reloads those files and skips seed search. If a file moved or expired, refresh it at the saved path or pass the **full replacement list** with `crawl resume <task-id> --session ./ig-session.json ./reddit-session.json`. Relative paths are resolved from your current directory.
 
-Resume keeps the original goal, settings and recorded budgets; time spent stopped does not count. Work after the last checkpoint may repeat. Submitted LLM requests may still be billed after cancellation. Credentials come from the current environment. Older runs without recovery checkpoints cannot resume. A second Ctrl+C exits immediately.
+Resume keeps the original goal, settings and recorded budgets. Time spent stopped does not count. Work after the last checkpoint may repeat. Submitted LLM requests may still be billed after cancellation. LLM credentials come from the current environment. Older runs without recovery checkpoints cannot resume. A second Ctrl+C exits immediately.
 
 ### `crawl dedup <task-id>`
 
@@ -155,19 +184,12 @@ crawl dedup <task-id> --goal <goal-id> --max-tokens 30000
 
 Use `--result-dir` to select the results directory and `--log-level` to change logging verbosity.
 
-To use separate login files together:
-
-```bash
-crawl run "<prompt>" --platform instagram,reddit \
-  --session ./ig-session.json ./reddit-session.json
-```
-
-Files are merged in memory; the originals are unchanged. Repeating `--session` also works. Cookies are matched by name, domain, path and partition key; localStorage entries are matched by origin and name. Later files override matching entries. Every file is read and validated once during run setup, before search or browser startup. An invalid file aborts setup. Checkpoints store only file paths; resuming reloads the session files. `BROWSER_STORAGE_STATE` accepts either a single path or a JSON list of paths.
-
 ### `crawl session <path>`
 
+Choose any filename. Session files contain login credentials. Keep them private and out of version control.
+
 ```bash
-crawl session ./session.json --feed <platform>
+crawl session ./reddit-session.json --feed reddit
 ```
 
 Log in in the browser that opens, then press Enter in the terminal to save. Keep the browser open until `saved ...` appears. Requires a desktop display.
@@ -180,6 +202,22 @@ If the browser cannot complete login, see [Export a session through CDP](docs/cd
 | `--cdp-url` | none | Connect to an external browser; see the CDP guide above |
 | `--force` | off | Replace an existing session file |
 | `--timeout` | `600` | Login timeout in seconds |
+
+#### Using saved sessions
+
+Pass multiple files after `--session` or repeat the flag. To set defaults, use `BROWSER_STORAGE_STATE` in `.env` with a single path or a JSON list of paths. An explicit `--session` replaces that list.
+
+```dotenv
+BROWSER_STORAGE_STATE='["./ig-session.json", "./reddit-session.json"]'
+```
+
+The crawler merges files in memory and leaves the originals unchanged. Later files override cookies with the same name, domain, path and partition key, and localStorage entries with the same origin and name.
+
+#### If a session fails
+
+- **Missing platform.** Follow the printed `crawl session` command, then rerun your original command with all required files. The crawler checks cookie and localStorage domains before startup. A matching domain alone cannot prove you are logged in.
+- **Missing, invalid or expired file.** Check the path named in the error. Supply a valid file with `--session` or log in again. Use `--force` only if you intend to replace the entire file.
+- **Login requested during a crawl.** The report identifies the platform when available. If several files match, or a file also contains other sites, save a separate session and pass it last. A run marked `COMPLETED` needs a new `crawl run`.
 
 ### `crawl inspect <task-id>`
 
@@ -231,14 +269,14 @@ See [Architecture](docs/arch.md) for component boundaries and [Changelog](docs/C
 
 ## Configuration and limitations
 
-Copy [`.env.example`](.env.example) to `.env` for credentials and model settings. See [Settings](src/crawlme/config.py) for all options. Precedence is defaults → `.env` → environment → CLI.
+See [`.env.example`](.env.example) for credentials and model settings. See [Settings](src/crawlme/config.py) for all options. Precedence is defaults → `.env` → environment → CLI.
 
 Set `EXPAND_SEEDS_COUNT` in `.env` to the target number of extra seeds (default `12`, `0` disables expansion). `EXPAND_SEARCH_COUNT` sets the maximum number of search queries (default `3`, positive integer). The same queries are used on each selected platform. Search results share the `EXPAND_SEEDS_COUNT` total in proportion to each query’s unique eligible candidates. Fewer candidates may be returned when results or verified proposals are insufficient.
 
 Set `NO_COLOR=1` to disable terminal logging colors. File logs, JSON and redirected output stay plain.
 
 - Browser and feed support require their optional dependencies. Automatic dispatch falls back to HTTP with a warning if Playwright is absent.
-- Platform adapters depend on site markup and responses, which may change. Login or rate-limit refusals stop the run.
+- Platform adapters depend on site markup and responses, which may change. Login or rate-limit refusals during page discovery stop the run. If platform search is refused, seed expansion can still try other sources.
 - The analyzer reads a bounded text prefix. Extracted evidence is checked, but relevance and field values remain model judgments.
 - Event-date parsing supports explicit English month names and ISO dates. Relative phrases such as “tomorrow” are not resolved.
 

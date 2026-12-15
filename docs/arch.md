@@ -107,6 +107,7 @@ saved page inputs. Dashed arrows show delayed work or candidates for a later pas
 | `pioneer/` | Filter, buffer and rank candidate URLs |
 | `seeds/` | Read initial sources and expand them through platform search or verified proposals |
 | `goals/` | Define goals and extraction specifications, enhance goals and apply inferred fields |
+| `browser/` | Manage Playwright browser lifetimes and load, merge and identify saved sessions |
 | `digest/` | Fetch pages and extract text and metadata |
 | `discovery/` | Discover candidates and pagination through adapters or ordinary links |
 | `platforms/` | Platform recognition, parsing, rendering and session requirements |
@@ -217,11 +218,10 @@ candidate URLs, which return to the unranked buffer through the pre-filter.
 | Adapter | Recognition and content |
 |---|---|
 | Instagram | Host-based, requiring a session and rendering. Listing payloads provide captions and timestamps, with DOM fallback |
-| Reddit | Host and rendered markup. Listing cards provide post candidates and pagination |
+| Reddit | Host and rendered markup. Public seed URLs can be fetched without login. Platform search requires a session |
 | RSS/Atom | Document root. Entries provide content, links and publication dates. Requires `feedparser` |
 
-Adapters parse saved inputs and perform no network requests. Adding a platform
-requires implementing `FeedAdapter` and registering it in `platforms/__init__.py`.
+Adapters parse saved inputs and perform no network requests.
 
 The extractor asks the first URL-matching adapter for attributed passages through
 `extract_sources(FetchResult)`. Reddit keeps listing cards, post bodies and individual
@@ -233,6 +233,36 @@ back to generic HTML extraction. This reads fetched data, not `Candidate.text` f
 The selected text is saved in `Page.plain_text` and `markdown`. Adapter text records
 its platform in `metadata.text_source`. Analysis still applies its character limit.
 `Page.sources` retains passage text and attribution, persisted inside page metadata.
+
+### Browser sessions
+
+`crawl run` resolves session requirements from seed URLs and active search platforms.
+`BrowserSession.prepare()` loads the files once and checks the required domains
+for a cookie that has not expired or a nonempty localStorage entry. A site can still
+reject the login. Search and page fetching share the merged browser state.
+
+Checkpoints store session paths. `crawl resume` reloads those files or the list
+provided with `--session`. It skips seed expansion and does not infer requirements
+from queued URLs.
+
+When a page triggers a run-wide refusal, `Harvest` carries the adapter name to
+`Tracker`. `Progress` records the first refusal and its platform. The CLI matches
+that platform’s domain to the original files. The report receives matching paths
+and a flag indicating whether a file contains other domains. It suggests
+`--force` only for a single matching file dedicated to that domain.
+
+### Adding a platform
+
+1. Implement `FeedAdapter` and register it in `ADAPTERS` in
+   [platforms/__init__.py](../src/crawlme/platforms/__init__.py). The first matching adapter wins.
+2. Add its platform ID, label and installation extras to
+   [platforms/meta.json](../src/crawlme/platforms/meta.json). For saved logins,
+   set `session.filename` and list the operations requiring login in
+   `session.required_for` (`fetch`, `search` or both). The wizard reads this metadata. New dependency groups also need a label in `scripts/wizard.py` (`COMPONENTS`).
+3. For platform search, implement `SearchAdapter` and register it in `FEEDS`.
+   The current login command also looks up `FEEDS` and opens `https://www.<DOMAIN>/`.
+   A fetch-only platform with login, a different login URL or multiple unrelated
+   login domains would require changes to that lookup.
 
 ### Ranking and analysis
 
