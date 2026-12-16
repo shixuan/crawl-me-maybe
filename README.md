@@ -17,37 +17,39 @@ Currently supported sources include Instagram, Reddit, websites, and RSS feeds.
 
 ## Quick start
 
-Use Python 3.10+ and your model provider’s API key. Run these commands from the project folder (macOS or Linux).
-
-**1. Run the setup wizard**
+**Run the full setup wizard** from the project folder with Python 3.10 or later.
 
 ```bash
 python3 scripts/wizard.py
 ```
 
-Choose your model, enter your API key and press Enter at **Optional sources** for web pages only.
+Choose your provider and model, then paste your API key. The wizard saves them in `.env` and installs dependencies. This example only needs web pages, so you can skip **Optional sources**.
 
-**2. Crawl one page**
+**Activate the environment and crawl one page** to extract Python list methods and their descriptions (macOS or Linux).
 
 ```bash
 source .venv/bin/activate
-crawl run "Find Python list methods and describe what each one does" \
+crawl run "Find Python list methods and describe each one" \
   --seeds https://docs.python.org/3/tutorial/datastructures.html --page-budget 1
 ```
 
-**3. View the results**
+**View the results.** Once the crawl finishes, start the dashboard.
 
 ```bash
 python dashboard/serve.py
 ```
 
-Open [the dashboard](http://127.0.0.1:8765) and select the latest run to see the extracted methods and their source.
-
-[Manual installation](#install) · [Reddit, Instagram and RSS](#source-examples) · [CLI reference](#cli)
+Open [the dashboard](http://127.0.0.1:8765) and select the latest run to see the methods, descriptions and source page.
 
 ## Install
 
-The wizard installs dependencies in `.venv` and saves model settings in `.env`. To add sources later, rerun `python3 scripts/wizard.py` and select **Keep existing settings**.
+Run `python3 scripts/wizard.py` for the full setup. To repeat just one step, use one of these options.
+
+```bash
+python3 scripts/wizard.py --model    # Choose a model and save credentials in .env
+python3 scripts/wizard.py --env      # Install dependencies and optional sources
+python3 scripts/wizard.py --session  # Choose platforms and save browser sessions
+```
 
 For manual setup on macOS or Linux, run these commands from the project folder. The last command preserves an existing `.env` file.
 

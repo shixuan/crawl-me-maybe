@@ -258,7 +258,7 @@ and a flag indicating whether a file contains other domains. It suggests
 2. Add its platform ID, label and installation extras to
    [platforms/meta.json](../src/crawlme/platforms/meta.json). For saved logins,
    set `session.filename` and list the operations requiring login in
-   `session.required_for` (`fetch`, `search` or both). The wizard reads this metadata. New dependency groups also need a label in `scripts/wizard.py` (`COMPONENTS`).
+   `session.required_for` (`fetch`, `search` or both). The wizard reads this metadata. New dependency groups also need a label in `scripts/wizard/env.py` (`COMPONENTS`).
 3. For platform search, implement `SearchAdapter` and register it in `FEEDS`.
    The current login command also looks up `FEEDS` and opens `https://www.<DOMAIN>/`.
    A fetch-only platform with login, a different login URL or multiple unrelated
