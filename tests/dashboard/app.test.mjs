@@ -38,7 +38,7 @@ async function page(t, current) {
     if (path === '/api/run/current') return response(current);
     return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
   });
-  await import('../../dashboard/js/app.js?test=' + ++instance);
+  await import('../../dashboard/static/js/app.js?test=' + ++instance);
   await boot();
   const choose = index => {
     get('#choose-baseline').onclick();
@@ -98,11 +98,24 @@ test('cards preserve group members and default filters and count relevant items'
   ], {time_enabled: true, groups: [{members: ['a','b'], overview: 'same offer'}]}));
   const cards = get('#cards').children;
   assert.equal(cards.length, 1);
-  assert.match(cards[0].innerHTML, /class="class-tag">relevant/);
+  assert.doesNotMatch(cards[0].innerHTML, /class="class-tag"|class="when-range"/);
+  assert.doesNotMatch(cards[0].children[0].innerHTML, /class="class-tag"/);
   assert.doesNotMatch(cards[0].innerHTML, /class="score"|avg /);
   assert.match(cards[0].children[0].className, /result-ended/);
   assert.match(cards[0].children[1].innerHTML, /any two/);
   assert.match(get('#tally').innerHTML, /3 items · 4 pages/);
+});
+
+test('card headers show dates or the irrelevant label', async t => {
+  const {get} = await page(t, data([
+    row('dated', {when: 'open', ends_on: '2026-12-31'}),
+    row('irrelevant', {classification: 'IRRELEVANT', when: 'undated'}),
+  ]));
+  const header = get('#cards').children[0].innerHTML.split('</div>')[0];
+  assert.match(header, /class="when-range">until /);
+  assert.doesNotMatch(header, /class="class-tag"/);
+  get('#chips').children[0].onclick();
+  assert.match(get('#cards').children[1].innerHTML, /class="class-tag">irrelevant/);
 });
 
 test('timeout during response body read shows the error and clears the timer', async t => {
@@ -123,4 +136,19 @@ test('timeout during response body read shows the error and clears the timer', a
   await loading;
   assert.match(get('#cards').innerHTML, /timed out/);
   assert.ok(cleared);
+});
+
+test('changing runs clears unavailable fields and stale comparisons', async t => {
+  const {get, choose, requests} = await page(t, data([row('A')], {fields: ['merchant']}));
+  get('#has-field').onchange({target: {value: 'merchant'}});
+  const comparing = choose(0);
+  const loading = get('#runs').children[2].children[0].onclick();
+  assert.ok(requests[0].signal.aborted);
+  requests[1].resolve(data([row('B')]));
+  await loading;
+  requests[0].resolve(data([row('B')]));
+  await comparing;
+  assert.equal(get('#baseline-name').textContent, '');
+  assert.equal(get('#new-only').disabled, true);
+  assert.match(get('#cards').children[0].innerHTML, /href="B"/);
 });

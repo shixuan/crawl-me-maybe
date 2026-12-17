@@ -1,0 +1,101 @@
+/* crawl me maybe — local dashboard.
+   Neutral surfaces with mint accents. */
+
+:root {
+  --accent:       #00ab90;
+  --accent-deep:  var(--accent);
+  --accent-hover: #20b69e;
+  --accent-wash:  #d9eee9;
+  --on-accent:    #ffffff;
+
+  --page:  #f6f7f8;
+  --card:  #ffffff;
+  --control: #f0f2f3;
+  --ink:   #24242a;
+  --muted: #8b8b93;
+  --line:  #eeeef1;
+
+  /* Ambient shadow defines every edge; a small offset adds depth. */
+  --shadow:       0 0 8px rgba(20, 20, 30, .07), 0 3px 10px rgba(20, 20, 30, .04);
+  --shadow-hover: 0 0 12px rgba(20, 20, 30, .09), 0 5px 16px rgba(20, 20, 30, .06);
+
+  --round:    18px;
+  --round-sm: 12px;
+
+  /* Rounded throughout: title, small headings, every control. */
+  --rounded: "Quicksand", "Varela Round", ui-rounded, "SF Pro Rounded",
+             "Segoe UI Rounded", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 0 28px 72px;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 15px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* -- masthead ------------------------------------------------------- */
+
+.masthead { max-width: 1240px; margin: 0 auto; padding: 44px 4px 26px; }
+
+.wordmark {
+  margin: 0;
+  font-family: var(--rounded);
+  font-weight: 700;
+  font-size: clamp(38px, 6vw, 60px);
+  letter-spacing: -0.015em;
+  color: var(--accent);
+}
+
+.tagline {
+  margin: 6px 0 0;
+  font-family: var(--rounded);
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* -- layout --------------------------------------------------------- */
+
+.layout {
+  max-width: 1240px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 292px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.rail { position: sticky; top: 20px; }
+
+/* -- cards ---------------------------------------------------------- */
+
+.card {
+  background: var(--card);
+  border-radius: var(--round);
+  box-shadow: var(--shadow);
+  padding: 20px 22px;
+}
+
+.card-title {
+  margin: 0 0 14px;
+  font-family: var(--rounded);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: .01em;
+}
+
+.empty, .loading {
+  font-family: var(--rounded);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+  padding: 44px 0;
+}

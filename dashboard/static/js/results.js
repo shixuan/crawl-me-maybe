@@ -1,6 +1,28 @@
 const TITLE_KEY = " title"; // not a legal field name, so it cannot collide
 const ANY_FIELD = " any"; // same trick: cannot collide with a real field
 
+// Retain cross-run controls only when the new goal can still apply them.
+export function resultState(data, previous) {
+  const timeEnabled = data.time_enabled ?? data.rows.some(r => r.starts_on || r.ends_on);
+  const field = previous?.hasField;
+  const valid = field === ANY_FIELD ? data.fields.length > 0 : data.fields.includes(field);
+  return {
+    rows: data.rows,
+    groups: data.groups || [],
+    classifications: data.classifications || [],
+    timeEnabled,
+    headline: data.fields[0] || TITLE_KEY,
+    classes: new Set(["RELEVANT"]),
+    whens: new Set(timeEnabled ? ["open", "later", "undated"] : []),
+    hasField: valid ? field : "",
+    query: previous?.query ?? "",
+    sort: previous?.sort ?? "published",
+    during: previous?.during ?? "",
+    baselineUrls: null,
+    newOnly: false,
+  };
+}
+
 function horizonISO(during) {
   if (!during) return "";
   const d = new Date();
@@ -11,9 +33,9 @@ function horizonISO(during) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-function whenOf(r, horizon) {
+function whenOf(r) {
   if (r.members) {
-    const dates = r.members.map(m => whenOf(m, horizon));
+    const dates = r.members.map(whenOf);
     if (dates.every(w => w === "over")) return "over";
     if (dates.includes("open")) return "open";
     if (dates.includes("undated")) return "undated";
@@ -45,7 +67,7 @@ function groupedRows(state) {
     members.forEach(m => assigned.add(m.item_id || m.analysis_id));
     if (members.length === 1) { groups.push(members[0]); continue; }
     groups.push({
-      members, title: g.overview, summary: g.overview, classification: "RELEVANT",
+      members, title: groupTitle(members, state.headline), summary: g.overview, classification: "RELEVANT",
       published_at: members.map(m => m.published_at || "").sort().at(-1),
       ends_on: members.every(m => m.ends_on === members[0].ends_on) ? members[0].ends_on : "",
     });
@@ -58,12 +80,11 @@ function valueOf(field) {
   return field && typeof field === "object" ? field.value : field;
 }
 
-function visible(state) {
+function visible(state, candidates) {
   const q = state.query.trim().toLowerCase();
-  const horizon = state.timeEnabled ? horizonISO(state.during) : "";
-  let rows = groupedRows(state).filter(r => withinHorizon(r, horizon));
+  let rows = candidates;
   if (state.classes.size) rows = rows.filter((r) => state.classes.has(r.classification));
-  if (state.timeEnabled && state.whens.size) rows = rows.filter((r) => state.whens.has(whenOf(r, horizon)));
+  if (state.timeEnabled && state.whens.size) rows = rows.filter((r) => state.whens.has(whenOf(r)));
   if (state.hasField === ANY_FIELD) {
     rows = rows.filter((r) => (r.members || [r]).some(m => Object.keys(m.extracted || {}).length));
   } else if (state.hasField) {
@@ -92,6 +113,25 @@ function visible(state) {
   return [...rows].sort(by);
 }
 
+function groupTitle(members, headline) {
+  const counts = new Map();
+  for (const member of members) {
+    const value = headline === TITLE_KEY ? member.title : valueOf(member.extracted?.[headline]);
+    const title = String(value ?? "").trim();
+    if (!title) continue;
+    const key = title.toLowerCase();
+    if (!counts.has(key)) counts.set(key, { title, count: 0 });
+    counts.get(key).count++;
+  }
+
+  // Map iteration follows source order, so the first spelling wins ties.
+  let best;
+  for (const candidate of counts.values()) {
+    if (!best || candidate.count > best.count) best = candidate;
+  }
+  return best?.title || members.find(m => m.title?.trim())?.title.trim() || "";
+}
+
 function headlineOf(r, headline) {
   const chosen = headline === TITLE_KEY ? null : valueOf((r.extracted || {})[headline]);
   return chosen || r.title || r.url || r.url_key;
@@ -101,5 +141,28 @@ function newSourceUrls(rows, baselineUrls) {
   return new Set(rows.flatMap(sourceUrls).filter(url => !baselineUrls.has(url)));
 }
 
-export { TITLE_KEY, ANY_FIELD, groupedRows, visible, sourceUrls, newSourceUrls,
-  headlineOf, horizonISO, whenOf, withinHorizon, valueOf };
+export function buildResults(state) {
+  const grouped = groupedRows(state);
+  const horizon = state.timeEnabled ? horizonISO(state.during) : "";
+  const candidates = grouped.filter(row => withinHorizon(row, horizon));
+  const rows = visible(state, candidates);
+  const classes = new Map();
+  const times = new Map();
+  for (const row of grouped) {
+    classes.set(row.classification, (classes.get(row.classification) || 0) + 1);
+  }
+  if (state.timeEnabled) {
+    for (const row of candidates) {
+      const status = whenOf(row);
+      times.set(status, (times.get(status) || 0) + 1);
+    }
+  }
+  return {
+    rows, classes, times, total: grouped.length,
+    pages: new Set(state.rows.map(r => r.url_key || r.url)).size,
+    items: state.rows.filter(r => r.classification === "RELEVANT").length,
+    withFields: rows.filter(r => (r.members || [r]).some(m => Object.keys(m.extracted || {}).length)).length,
+  };
+}
+
+export { TITLE_KEY, ANY_FIELD, groupedRows, sourceUrls, newSourceUrls, headlineOf, whenOf, valueOf };

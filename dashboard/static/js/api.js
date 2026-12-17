@@ -1,0 +1,33 @@
+async function api(path, signal) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(cancel, 15000);
+  try {
+    if (signal?.aborted) controller.abort();
+    const r = await fetch(path, { cache: "no-store", signal: controller.signal });
+    if (!r.ok) throw new Error((await r.json()).error || r.statusText);
+    return await r.json();
+  } catch (e) {
+    if (controller.signal.aborted && !signal?.aborted) {
+      throw new Error("request timed out; check that the dashboard server is running and try selecting the run again");
+    }
+    if (e instanceof TypeError) {
+      throw new Error("cannot connect to the dashboard server; check that it is running and try selecting the run again");
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", cancel);
+  }
+}
+
+export async function fetchRuns() {
+  const { runs } = await api("/api/runs");
+  return runs;
+}
+
+export function fetchRun(run, goalId, signal) {
+  const base = `/api/run/${encodeURIComponent(run)}`;
+  return api(goalId ? `${base}/${encodeURIComponent(goalId)}` : base, signal);
+}

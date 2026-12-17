@@ -7,7 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/runs.css">
+<link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
 
@@ -19,8 +23,15 @@
 <main class="layout">
 
   <aside class="rail">
+    <div class="card current-run">
+      <div id="run-summary" aria-live="polite"></div>
+      <button id="choose-run" class="action" type="button" aria-haspopup="dialog" aria-controls="run-dialog">runs</button>
+    </div>
     <div class="card rail-card">
-      <h2 class="card-title">runs</h2>
+      <header>
+        <h2 id="run-title" class="card-title">runs</h2>
+        <form method="dialog"><button class="action" aria-label="Close">×</button></form>
+      </header>
       <label class="field">
         <span class="field-label">with results only</span>
         <input type="checkbox" id="only-with-results" checked>
@@ -30,18 +41,20 @@
   </aside>
 
   <section class="results">
-    <div class="card filters">
+    <div class="card filters" hidden>
       <div id="goal-block" class="goal-block" hidden>
         <span class="goal-label">your prompt</span>
         <p id="goal-prompt" class="goal-prompt"></p>
       </div>
 
       <div class="filter-row">
-        <input id="q" class="search" type="search" placeholder="search titles, summaries, fields and page text" autocomplete="off">
+        <input id="q" class="search" type="search" placeholder="search results" aria-label="Search titles, summaries, fields and page text" autocomplete="off">
+        <button id="toggle-filters" class="chip" type="button" aria-expanded="false"
+                aria-controls="comparison chips when-chips filter-options">filters</button>
       </div>
 
       <div id="comparison" class="filter-row" hidden>
-        <button id="choose-baseline" type="button" class="select" aria-haspopup="dialog">Compare with…</button>
+        <button id="choose-baseline" type="button" class="action" aria-haspopup="dialog">compare with…</button>
         <span id="baseline-name" class="field-label run-id"></span>
         <label class="field"><span class="field-label">only new sources</span>
           <input id="new-only" type="checkbox" disabled>
@@ -52,7 +65,7 @@
       <div class="filter-row" id="chips"></div>
       <div class="filter-row" id="when-chips"></div>
 
-      <div class="filter-row meta-row">
+      <div class="filter-row meta-row" id="filter-options">
         <span id="tally" class="tally"></span>
         <label class="field">
           <span class="field-label">has</span>
@@ -80,7 +93,7 @@
             <option value="ends">when it ends</option>
           </select>
         </label>
-        <select id="goal" class="select" hidden></select>
+        <select id="goal" aria-label="goal" class="select" hidden></select>
       </div>
     </div>
 
@@ -90,12 +103,14 @@
 
 </main>
 
+<dialog id="run-dialog" aria-labelledby="run-title"></dialog>
+
 <dialog id="compare-dialog" aria-labelledby="compare-title">
-  <header><h2 id="compare-title" class="card-title">Compare with</h2>
-    <form method="dialog"><button class="select" aria-label="Close">×</button></form>
+  <header><h2 id="compare-title" class="card-title">compare with</h2>
+    <form method="dialog"><button class="action" aria-label="Close">×</button></form>
   </header>
   <div id="baseline-list"></div>
-  <button id="clear-baseline" class="select" type="button" hidden>Clear comparison</button>
+  <button id="clear-baseline" class="action" type="button" hidden>clear comparison</button>
 </dialog>
 
 <script type="module" src="js/app.js"></script>

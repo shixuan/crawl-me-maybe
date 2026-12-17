@@ -3,6 +3,7 @@
 import json
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -14,8 +15,10 @@ from crawlme.errors import Error, ErrorHandler, Kind
 from crawlme.goals import Goal
 from crawlme.llm import LLMResponse, TokenBudget
 from crawlme.persist import Storage
+from crawlme.persist.read import connect
 from crawlme.scheduler.engine import create_engine
 from crawlme.urls import URL
+from dashboard import reader
 
 
 def client_response(groups, *, singletons=(), truncated=False):
@@ -161,12 +164,6 @@ async def test_duplicate_input_ids():
 
 
 async def test_stored_groups_replay(tmp_path):
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
-    import serve
-
     storage = Storage.create(tmp_path)
     await storage.start()
     goal = Goal(prompt="gifts")
@@ -194,7 +191,7 @@ async def test_stored_groups_replay(tmp_path):
         )
         with sqlite3.connect(storage.db_path) as con:
             con.row_factory = sqlite3.Row
-            assert serve._groups(con, goal.goal_id)[0]["members"] == ids
+            assert reader.read_groups(con, goal.goal_id)[0]["members"] == ids
             # Failed publication must roll back the snapshot as well as its groups.
             with pytest.raises(sqlite3.IntegrityError):
                 await storage.save_groups(
@@ -207,19 +204,13 @@ async def test_stored_groups_replay(tmp_path):
             assert con.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 2
             con.execute("UPDATE page_analyses SET summary = 'changed after replay'")
             con.commit()
-            assert serve._groups(con, goal.goal_id) == []
+            assert reader.read_groups(con, goal.goal_id) == []
     finally:
         await storage.close()
 
 
 async def test_group_reader_inputs(tmp_path, monkeypatch):
     """Both consumers use the same goal, page revision and evidence for fingerprints."""
-    import sys
-    from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
-    import serve
-
     storage = Storage.create(tmp_path)
     await storage.start()
     try:
@@ -260,21 +251,21 @@ async def test_group_reader_inputs(tmp_path, monkeypatch):
             observed.append(inputs)
             return fingerprint(inputs)
 
-        monkeypatch.setattr(serve, "fingerprint", record_inputs)
-        with closing(serve.connect(Path(storage.db_path))) as reader:
-            assert serve._groups(reader, "chosen")[0]["members"] == ["a"]
+        monkeypatch.setattr(reader, "fingerprint", record_inputs)
+        with closing(connect(Path(storage.db_path))) as db:
+            assert reader.read_groups(db, "chosen")[0]["members"] == ["a"]
             assert observed[-1] == rows
-            assert serve._groups(reader, "other") == []
+            assert reader.read_groups(db, "other") == []
             with closing(sqlite3.connect(storage.db_path)) as writer:
                 writer.execute("UPDATE page_analyses SET summary = 'unrelated edit' WHERE goal_id = 'other'")
                 writer.commit()
-                assert serve._groups(reader, "chosen")
+                assert reader.read_groups(db, "chosen")
                 writer.execute("UPDATE page_analyses SET summary = 'old revision edit' WHERE analysis_id = 'b'")
                 writer.commit()
-                assert serve._groups(reader, "chosen")
+                assert reader.read_groups(db, "chosen")
                 writer.execute("UPDATE page_analyses SET extracted_json = '{}' WHERE analysis_id = 'a'")
                 writer.commit()
-            assert serve._groups(reader, "chosen") == []
+            assert reader.read_groups(db, "chosen") == []
     finally:
         await storage.close()
 
