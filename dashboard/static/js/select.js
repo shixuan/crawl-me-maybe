@@ -18,7 +18,7 @@ function enhance(select) {
   const value = document.createElement("span");
   value.className = "select-label";
   trigger.append(value);
-  trigger.setAttribute("aria-haspopup", "listbox");
+  trigger.setAttribute("role", "combobox");
   const menu = document.createElement("div");
   menu.className = "select-menu";
   menu.id = `${select.id}-choices`;
@@ -27,7 +27,22 @@ function enhance(select) {
   select.before(wrap);
   wrap.append(trigger, menu);
 
+  let active;
+
+  function highlight(option) {
+    active?.classList.remove("active");
+    active = option;
+    if (!active) {
+      trigger.removeAttribute("aria-activedescendant");
+      return;
+    }
+    trigger.setAttribute("aria-activedescendant", active.id);
+    active.classList.add("active");
+    active.scrollIntoView({ block: "nearest" });
+  }
+
   function close() {
+    highlight(null);
     menu.hidden = true;
     trigger.setAttribute("aria-expanded", "false");
   }
@@ -41,7 +56,10 @@ function enhance(select) {
     menu.replaceChildren();
     for (const option of select.options) {
       const button = document.createElement("button");
+      button.id = menu.id + "-" + option.index;
       button.type = "button";
+      button.tabIndex = -1;
+      button.onmousedown = event => event.preventDefault();
       button.className = "select-option";
       button.textContent = option.textContent;
       button.disabled = option.disabled;
@@ -50,7 +68,7 @@ function enhance(select) {
       button.onclick = () => {
         select.value = option.value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
-        trigger.focus();
+        close();
       };
       menu.append(button);
     }
@@ -60,30 +78,29 @@ function enhance(select) {
   function open() {
     menu.hidden = false;
     trigger.setAttribute("aria-expanded", "true");
-    (menu.querySelector('[aria-selected="true"]:not(:disabled)') || menu.querySelector("button:not(:disabled)"))?.focus();
   }
 
   trigger.onclick = () => menu.hidden ? open() : close();
   trigger.onkeydown = event => {
-    if (["ArrowDown", "ArrowUp"].includes(event.key)) {
-      event.preventDefault();
-      open();
-    }
-  };
-  wrap.addEventListener("keydown", event => {
-    if (event.key === "Escape") {
+    const key = event.key;
+    if (key === "Escape" && !menu.hidden) {
       event.preventDefault();
       close();
-      trigger.focus();
-    } else if (event.target !== trigger && ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+    } else if ((key === "Enter" || key === " ") && active) {
       event.preventDefault();
+      active.click();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(key)) {
+      event.preventDefault();
+      open();
       const choices = [...menu.querySelectorAll("button:not(:disabled)")];
-      const index = choices.indexOf(document.activeElement);
-      const next = event.key === "Home" ? 0 : event.key === "End" ? choices.length - 1
-        : (index + (event.key === "ArrowDown" ? 1 : -1) + choices.length) % choices.length;
-      choices[next]?.focus();
+      const current = active || menu.querySelector('[aria-selected="true"]');
+      const index = choices.indexOf(current);
+      const last = choices.length - 1;
+      const next = key === "Home" ? 0 : key === "End" ? last
+        : key === "ArrowDown" ? Math.min(index + 1, last) : Math.max(index - 1, 0);
+      highlight(choices[next]);
     }
-  });
+  };
   wrap.addEventListener("focusout", event => {
     if (!wrap.contains(event.relatedTarget)) close();
   });

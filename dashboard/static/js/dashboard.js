@@ -14,6 +14,13 @@ export async function initDashboard() {
     return;
   }
 
+  if (!runs.length) {
+    document.querySelector(".rail").hidden = true;
+    document.querySelector(".results").hidden = true;
+    document.querySelector("#no-runs").hidden = false;
+    return;
+  }
+
   let current = null;
   let request = null;
   let state = null;
@@ -63,10 +70,5 @@ export async function initDashboard() {
   bindRuns(refreshRuns);
   bindFilters(update);
   const first = runs.find(r => r.analyses > 0) || runs[0];
-  if (first) await loadRun(first.run);
-  else {
-    filters.hidden = true;
-    refreshRuns();
-    showMessage("no runs");
-  }
+  await loadRun(first.run);
 }

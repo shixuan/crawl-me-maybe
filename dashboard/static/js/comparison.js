@@ -1,3 +1,4 @@
+import { openDialog } from "./dialog.js";
 import { newSourceUrls, sourceUrls } from "./results.js";
 import { fetchRun } from "./api.js";
 import { escape, when } from "./format.js";
@@ -79,7 +80,7 @@ export function createComparison(onChange) {
       list.append(row);
     }
     $("#clear-baseline").hidden = !baseline;
-    dialog.showModal();
+    openDialog(dialog);
   }
 
   function bind() {

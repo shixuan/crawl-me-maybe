@@ -1,10 +1,11 @@
+import { openDialog } from "./dialog.js";
 import { fetchVersion } from "./api.js";
 
 function bindDrawer() {
   const menu = document.querySelector("#menu");
   const drawer = document.querySelector("#drawer");
   menu.onclick = () => {
-    drawer.showModal();
+    openDialog(drawer);
     menu.setAttribute("aria-expanded", "true");
   };
   drawer.onclose = () => menu.setAttribute("aria-expanded", "false");
@@ -43,7 +44,6 @@ export function bindNavigation(initializers) {
       if (link.hash === `#/${next}`) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
-    document.title = next === "dashboard" ? "crawl me maybe" : `${page.querySelector("h2").textContent} · crawl me maybe`;
     if (!positions.has(next)) initializers[next]?.();
     current = next;
     window.scrollTo(0, positions.get(next) ?? 0);

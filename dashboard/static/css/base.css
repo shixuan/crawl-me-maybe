@@ -40,11 +40,14 @@ body {
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  caret-color: transparent;
 }
+
+input, textarea, [contenteditable] { caret-color: auto; }
 
 /* -- masthead ------------------------------------------------------- */
 
-.masthead { max-width: 1240px; margin: 0 auto; padding: 44px 4px 26px; }
+.masthead { width: 100%; align-self: start; max-width: 1240px; margin: 0 auto; padding: 44px 4px 26px; }
 
 .wordmark {
   margin: 0;

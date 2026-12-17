@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/cards.css">
 <link rel="stylesheet" href="css/runs.css">
 <link rel="stylesheet" href="css/navigation.css">
+<link rel="stylesheet" href="css/setup.css">
 <link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
@@ -21,14 +22,14 @@
   <h1 class="wordmark">crawl me maybe</h1>
 </header>
 
-<button id="menu" type="button" aria-label="Open navigation" aria-controls="drawer"
+<button id="menu" hidden type="button" aria-label="Open navigation" aria-controls="drawer"
         aria-haspopup="dialog" aria-expanded="false">
   <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span>
 </button>
 
 <dialog id="drawer" aria-label="Navigation">
   <header>
-    <span class="drawer-title" tabindex="-1" autofocus>crawl me maybe</span>
+    <span class="drawer-title">crawl me maybe</span>
     <form method="dialog">
       <button class="action" aria-label="Close navigation">
         <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
@@ -76,7 +77,29 @@
 </dialog>
 
 <main>
+  <section id="setup" hidden>
+    <div class="card">
+      <h2>Install crawl me maybe?</h2>
+      <p>This installs the core package for crawling web pages in the project’s <code>.venv</code>.
+        You can add optional sources later with the setup wizard.</p>
+      <p id="runtime"></p>
+      <footer>
+        <span id="status" role="status">Checking setup…</span>
+        <button class="action" hidden>install</button>
+      </footer>
+    </div>
+    <div class="setup-output">
+      <pre id="log" class="card" aria-label="Installation log" tabindex="0" hidden></pre>
+    </div>
+  </section>
+
 <div class="layout" data-page="dashboard" hidden>
+
+  <section id="no-runs" class="empty" hidden>
+    <h2>No runs yet</h2>
+    <p>Why not create a new task?</p>
+    <a class="action" href="#/new">new crawl</a>
+  </section>
 
   <aside class="rail">
     <div class="card current-run">
@@ -85,7 +108,7 @@
     </div>
     <div class="card rail-card">
       <header>
-        <h2 id="run-title" class="card-title" tabindex="-1" autofocus>runs</h2>
+        <h2 id="run-title" class="card-title">runs</h2>
         <form method="dialog"><button class="action" aria-label="Close">×</button></form>
       </header>
       <label class="field">
@@ -192,13 +215,14 @@
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>
 
 <dialog id="compare-dialog" aria-labelledby="compare-title">
-  <header><h2 id="compare-title" class="card-title" tabindex="-1" autofocus>compare with</h2>
+  <header><h2 id="compare-title" class="card-title">compare with</h2>
     <form method="dialog"><button class="action" aria-label="Close">×</button></form>
   </header>
   <div id="baseline-list"></div>
   <button id="clear-baseline" class="action" type="button" hidden>clear comparison</button>
 </dialog>
 
+<script type="module" src="js/masthead.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

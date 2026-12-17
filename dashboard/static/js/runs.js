@@ -1,3 +1,4 @@
+import { openDialog } from "./dialog.js";
 import { escape, when } from "./format.js";
 
 const $ = sel => document.querySelector(sel);
@@ -40,7 +41,7 @@ export function bindRuns(refresh) {
   const runDialog = $("#run-dialog");
   $("#choose-run").onclick = () => {
     runDialog.append($(".rail-card"));
-    runDialog.showModal();
+    openDialog(runDialog);
     runDialog.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   };
   runDialog.onclose = () => $(".rail").append($(".rail-card"));

@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import os
 import platform
+import shlex
 import subprocess
 import sys
 from pathlib import Path
 
-from . import BIN, ROOT
+from . import PYTHON, ROOT
 from .ui import choose, option, section
 
 COMPONENTS = {"rss": "RSS feed parser", "browser": "Playwright and the Chromium browser"}
@@ -46,20 +47,41 @@ def dependencies_ready(extras: list[str]) -> bool:
 
 
 def install_step(command: list[str], step: str, hint: str) -> None:
+    if __name__ == "__main__":
+        display = subprocess.list2cmdline(command) if os.name == "nt" else shlex.join(command)
+        print(f"$ {display}", flush=True)
     try:
         subprocess.run(command, check=True)  # noqa: S603
     except (OSError, subprocess.CalledProcessError) as error:
         sys.exit(
             f"{step} failed on {platform.system()} {platform.release()} ({platform.machine()}).\n"
-            f"{error}\n{hint} Then rerun the wizard."
+            f"{error}\n{hint} Then retry setup."
         )
 
 
 def install_env() -> list[str]:
     from crawlme.platforms import SOURCES
 
-    python = str(BIN / ("python.exe" if os.name == "nt" else "python"))
-    if os.path.lexists(".venv"):
+    section("Optional sources")
+    print("Web pages are included. Select any extras below. Shared tools are installed once.")
+    options = {str(i): name for i, name in enumerate(SOURCES, start=1)}
+    for number, name in options.items():
+        components = ", ".join(COMPONENTS[extra] for extra in SOURCES[name]["extras"])
+        option(number, f"{SOURCES[name]['label']} (installs {components})")
+    selected = choose("Select sources by number, separated by commas or spaces", options, multiple=True)
+    sources = [options[number] for number in selected]
+    extras = sorted({extra for source in sources for extra in SOURCES[source]["extras"]})
+    install(extras)
+    return sources
+
+
+def install(extras: list[str]) -> None:
+    """Install into the checkout's environment, independently of the selection UI."""
+    python = str(PYTHON)
+    venv = ROOT / ".venv"
+    if os.path.lexists(venv):
+        if not (venv / "pyvenv.cfg").is_file():
+            sys.exit("The existing .venv is not a virtual environment. Rename it before retrying.")
         try:
             version_text = subprocess.check_output(  # noqa: S603
                 [python, "-c", "import sys; print(*sys.version_info[:2])"], text=True
@@ -71,22 +93,21 @@ def install_env() -> list[str]:
             sys.exit(
                 f".venv uses Python {major}.{minor}. Rename .venv as a backup, then rerun setup with Python 3.10+."
             )
-    section("Optional sources")
-    print("Web pages are included. Select any extras below. Shared tools are installed once.")
-    options = {str(i): name for i, name in enumerate(SOURCES, start=1)}
-    for number, name in options.items():
-        components = ", ".join(COMPONENTS[extra] for extra in SOURCES[name]["extras"])
-        option(number, f"{SOURCES[name]['label']} (installs {components})")
-    selected = choose("Select sources by number, separated by commas or spaces", options, multiple=True)
-    sources = [options[number] for number in selected]
-    extras = sorted({extra for source in sources for extra in SOURCES[source]["extras"]})
     suffix = "[" + ",".join(extras) + "]" if extras else ""
     package = str(ROOT) + suffix
-    if not Path(python).exists():
+    if not PYTHON.exists():
+        print("Creating .venv…", flush=True)
         install_step(
-            [sys.executable, "-m", "venv", ".venv"],
+            [sys.executable, "-m", "venv", str(venv)],
             "Creating .venv",
             "Check that your Python installation includes venv and ensurepip.",
+        )
+    elif subprocess.run([python, "-m", "pip", "--version"], capture_output=True).returncode:  # noqa: S603
+        # A previous venv creation may have stopped before it installed pip.
+        install_step(
+            [python, "-m", "ensurepip"],
+            "Installing pip",
+            "Check that your Python installation includes ensurepip.",
         )
     probe = subprocess.run(  # noqa: S603
         [
@@ -99,6 +120,7 @@ def install_env() -> list[str]:
             *extras,
         ],
         capture_output=True,
+        cwd=ROOT,
     )
     if probe.returncode == 0:
         print("Python dependencies already installed.")
@@ -118,4 +140,7 @@ def install_env() -> list[str]:
             "See the Playwright error above. If your OS is unsupported, use a supported system "
             "or omit sources that require Chromium.",
         )
-    return sources
+
+
+if __name__ == "__main__":
+    install([])

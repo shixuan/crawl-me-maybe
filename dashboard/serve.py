@@ -1,4 +1,4 @@
-"""Serve stored crawl results read-only on loopback.
+"""Serve the local dashboard or offer first-time installation.
 
 Run with python dashboard/serve.py [--port 8765] [--results-dir results]."""
 
@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import errno
 import json
+import secrets
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -16,27 +17,91 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-if __package__:
-    from . import reader
-else:
-    import reader  # python dashboard/serve.py
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dashboard import bootstrap
 
 STATIC = Path(__file__).parent / "static"
 
 
-class Handler(SimpleHTTPRequestHandler):
+class LocalHandler(SimpleHTTPRequestHandler):
+    def __init__(self, *args: Any, **kw: Any) -> None:
+        super().__init__(*args, directory=str(STATIC), **kw)
+
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        suffix = f":{port}" if port != 80 else ""
+        if self.headers.get("Host") not in {f"127.0.0.1{suffix}", f"localhost{suffix}"}:
+            self.send_error(403)
+            return False
+        return True
+
+    def end_headers(self) -> None:
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; script-src 'self'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
+        sys.stderr.write(f"{stamp} {fmt % args}\n")
+
+
+class SetupHandler(LocalHandler):
+    installer: bootstrap.Installer
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/setup":
+            self._json(self.installer.status())
+        elif path.startswith("/api/"):
+            self.send_error(404)
+        else:
+            super().do_GET()
+
+    def do_POST(self) -> None:
+        if self.path != "/api/setup":
+            self._json({"error": "no such endpoint"}, 404)
+            return
+        token = self.headers.get("X-Setup-Token", "")
+        if self.headers.get("Origin") != f"http://{self.headers['Host']}" or not secrets.compare_digest(
+            token.encode(), self.installer.token.encode()
+        ):
+            self._json({"error": "Reload this page to start installation."}, 403)
+            return
+        if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != "0":
+            self._json({"error": "no request body expected"}, 400)
+            return
+        started = self.installer.start()
+        self._json(self.installer.status(), 202 if started else 200)
+
+
+class Handler(LocalHandler):
     """Dashboard assets, plus a small read-only API."""
 
     results_dir = Path("results")
 
-    def __init__(self, *args: Any, **kw: Any) -> None:
-        super().__init__(*args, directory=str(STATIC), **kw)
-
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/api/setup":
+            self._json({"state": "ready"})
+            return
         if not path.startswith("/api/"):
             super().do_GET()
             return
+        from dashboard import reader
+
         try:
             if path == "/api/version":
                 try:
@@ -60,21 +125,6 @@ class Handler(SimpleHTTPRequestHandler):
         except (sqlite3.Error, json.JSONDecodeError, IndexError) as e:
             self._json({"error": str(e)}, status=500)
 
-    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        # Results are re-read on every request: a run that is still
-        # going should not be shown from a cache that predates it.
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, fmt: str, *args: Any) -> None:
-        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
-        sys.stderr.write(f"{stamp} {fmt % args}\n")
-
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -83,16 +133,22 @@ def main() -> int:
     args = ap.parse_args()
 
     results = Path(args.results_dir)
-    if not results.is_dir():
+    if sys.version_info < (3, 10):  # noqa: UP036
+        print("The dashboard requires Python 3.10 or newer.", file=sys.stderr)
+        return 2
+    if results.exists() and not results.is_dir():
         print(f"no results directory at {results}", file=sys.stderr)
         return 2
     Handler.results_dir = results
 
-    n = len(reader.list_runs(results))
+    ready = bootstrap.installed()
+    if not ready and bootstrap.project_ready():
+        bootstrap.launch_project(args.port, results)
+
     # Loopback only.  A run database holds whatever a logged-in session
     # could see, so this is not something to expose on a network.
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler if ready else SetupHandler)
     except OSError as e:
         if e.errno != errno.EADDRINUSE:
             raise
@@ -105,13 +161,18 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    print(f"dashboard on http://127.0.0.1:{server.server_port}  ({n} runs in {results})")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nbye")
-    finally:
-        server.server_close()
+    port = server.server_port
+    if not ready:
+        SetupHandler.installer = bootstrap.Installer(server.shutdown)
+    print(f"dashboard on http://127.0.0.1:{port}", flush=True)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nbye")
+            return 0
+    if not ready:
+        bootstrap.launch_project(port, results)
     return 0
 
 

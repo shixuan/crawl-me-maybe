@@ -704,7 +704,16 @@ scheme that guarantees compatibility across versions.
 
 ## Dashboard
 
-Run `python dashboard/serve.py` from the checkout. The server exposes only
+Run `python3 dashboard/serve.py` from the checkout. The loopback server checks the
+current interpreter and the project's `.venv` before loading the results UI.
+If neither can load the application, the standard-library setup server uses the same
+`index.html` as the full application. Its only write endpoint, `POST /api/setup`, requires the local
+origin and a per-server token. It accepts no arguments. `bootstrap.py` runs the
+wizard's core install in a subprocess and keeps the latest 200 lines in memory.
+The page polls `GET /api/setup` during installation. Once the project interpreter
+can load the dashboard, it takes over the same port and serves the results UI.
+
+The results server exposes only
 `dashboard/static/` as files. The browser loads native ES modules without a build step.
 `reader.py` reads each selected goal and its dedup snapshot in a single SQLite
 transaction. The API paths and response fields are independent of the static file layout.
