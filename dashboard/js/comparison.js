@@ -56,7 +56,7 @@ export function createComparison({ state, api, render, when, escape }) {
       if (r.prompt) {
         const info = document.createElement("button");
         info.type = "button";
-        info.className = "select prompt-info";
+        info.className = "prompt-info";
         info.textContent = "i";
         info.setAttribute("aria-label", `Show prompt for ${r.task_id || r.run}`);
         const prompt = document.createElement("div");
@@ -65,7 +65,8 @@ export function createComparison({ state, api, render, when, escape }) {
         prompt.id = `prompt-${list.children.length}`;
         prompt.textContent = r.prompt;
         info.setAttribute("aria-describedby", prompt.id);
-        info.onclick = () => info.focus();
+        info.setAttribute("aria-controls", prompt.id);
+        info.setAttribute("aria-expanded", "false");
         row.append(info, prompt);
       }
       list.append(row);
@@ -75,6 +76,15 @@ export function createComparison({ state, api, render, when, escape }) {
   }
 
   function bind() {
+    const dialog = $("#compare-dialog");
+    dialog.onclick = event => {
+      if (event.target.closest(".baseline-prompt")) return;
+      const active = dialog.querySelector('.prompt-info[aria-expanded="true"]');
+      const info = event.target.closest(".prompt-info");
+      active?.setAttribute("aria-expanded", "false");
+      if (event.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+      if (info && info !== active) info.setAttribute("aria-expanded", "true");
+    };
     $("#choose-baseline").onclick = openComparison;
     $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
     $("#new-only").onchange = e => {

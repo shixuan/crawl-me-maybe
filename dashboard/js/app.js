@@ -93,7 +93,15 @@ function runsFor(r) {
 
 /* -- runs ----------------------------------------------------------- */
 
+function runSummary(r) {
+  return `<span class="run-when">${when(r.started)}</span>
+    <span class="run-sub run-id">${escape(r.task_id || r.run)}</span>
+    <span class="run-sub">${r.analyses} analysed &middot; ${r.pages} pages</span>`;
+}
+
 function renderRuns() {
+  const current = state.runs.find(r => r.run === state.run);
+  if (current) $("#run-summary").innerHTML = runSummary(current);
   const list = $("#runs");
   const onlyWith = $("#only-with-results").checked;
   const runs = state.runs.filter((r) => !onlyWith || r.analyses > 0);
@@ -108,11 +116,12 @@ function renderRuns() {
     b.className = "run";
     b.type = "button";
     b.setAttribute("aria-current", String(r.run === state.run));
-    b.innerHTML = `<span class="run-when">${when(r.started)}</span>
-      <span class="run-sub run-id">${escape(r.task_id || r.run)}</span>
-      <span class="run-sub">${r.analyses} analysed &middot; ${r.pages} pages</span>`;
+    b.innerHTML = runSummary(r);
     b.title = r.prompt || r.run;
-    b.onclick = () => loadRun(r.run);
+    b.onclick = () => {
+      if ($("#run-dialog").open) $("#run-dialog").close();
+      loadRun(r.run);
+    };
     li.append(b);
     list.append(li);
   }
@@ -205,6 +214,12 @@ function fillFieldSelect(sel, leading, current) {
 
 /* -- result cards --------------------------------------------------- */
 
+function headerDetail(r) {
+  if (r.classification === "IRRELEVANT") return '<span class="class-tag">irrelevant</span>';
+  const dates = runsFor(r);
+  return dates ? `<span class="when-range">${escape(dates)}</span>` : "";
+}
+
 function card(r) {
   if (r.members) return groupCard(r);
   const el = document.createElement("article");
@@ -229,21 +244,19 @@ function card(r) {
   const group = whenOf(r, horizonISO(state.during));
   if (group === "over") el.className += " result-ended";
   const mark = group === "later" ? WHEN_LABELS[group] : "";
-  const runs = runsFor(r);
   const newUrls = state.baselineUrls ? sourceUrls(r).filter(url => !state.baselineUrls.has(url)) : [];
   const subtitle = r.title && r.title !== headline ? r.title : "";
 
   el.innerHTML = `
     <div class="result-head">
       <h3 class="result-title"><a href="${escape(r.url)}" target="_blank" rel="noopener">${escape(headline)}</a></h3>
-      <span class="class-tag">${escape(r.classification.toLowerCase())}</span>
+      ${headerDetail(r)}
       ${mark ? `<span class="when-tag">${escape(mark)}</span>` : ""}
     </div>
     <p class="result-sub">
-      <a class="open" href="${escape(r.url)}" target="_blank" rel="noopener" title="${escape(r.url)}">open</a>
+      <a class="action open" href="${escape(r.url)}" target="_blank" rel="noopener" title="${escape(r.url)}">open</a>
       ${subtitle ? `<span>${escape(subtitle)}</span>` : ""}
       ${r.published_at ? `<span>published ${escape(when(r.published_at))}</span>` : ""}
-      ${runs ? `<span class="when-range">${escape(runs)}</span>` : ""}
     </p>
     ${newUrls.length ? `<p class="result-sub">New source: ${[...new Set(newUrls)].map(escape).join(", ")}</p>` : ""}
     ${r.summary ? `<p class="summary">${escape(r.summary)}</p>` : ""}
@@ -257,8 +270,9 @@ function groupCard(r) {
   const el = document.createElement("article");
   el.className = "result result-group";
   el.innerHTML = `<div class="result-head">
-    <h3 class="result-title">${r.members.length} sources</h3>
-    <span class="class-tag">${escape(r.classification.toLowerCase())}</span>
+    <h3 class="result-title">${escape(r.title)}
+      <span class="source-count">${r.title ? "· " : ""}${r.members.length} sources</span>
+    </h3>
     </div><p class="summary">${escape(r.summary)}</p>`;
   r.members.forEach((member, i) => {
     if (i < 2) { el.append(card(member)); return; }
@@ -367,8 +381,28 @@ async function loadRun(run, goalId) {
   }
 }
 
+// Measure the title in em so the mobile layout can fit the loaded font.
+document.fonts?.ready.then(() => {
+  const title = $(".wordmark");
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const widthEm = range.getBoundingClientRect().width / parseFloat(getComputedStyle(title).fontSize);
+  if (widthEm > 0) title.style.setProperty("--title-width-em", widthEm);
+});
+
 async function boot() {
   comparison.bind();
+  const runDialog = $("#run-dialog");
+  $("#choose-run").onclick = () => {
+    runDialog.append($(".rail-card"));
+    runDialog.showModal();
+    runDialog.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
+  };
+  runDialog.onclose = () => $(".rail").append($(".rail-card"));
+  const filters = $("#toggle-filters");
+  filters.onclick = () => {
+    filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true"));
+  };
   $("#q").oninput = (e) => { state.query = e.target.value; renderCards(); };
   $("#has-field").onchange = (e) => { state.hasField = e.target.value; renderCards(); };
   $("#sort").onchange = (e) => { state.sort = e.target.value; renderCards(); };

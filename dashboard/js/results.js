@@ -45,8 +45,9 @@ function groupedRows(state) {
     members.forEach(m => assigned.add(m.item_id || m.analysis_id));
     if (members.length === 1) { groups.push(members[0]); continue; }
     groups.push({
-      members, title: g.overview, summary: g.overview, classification: "RELEVANT",
+      members, title: groupTitle(members, state.headline), summary: g.overview, classification: "RELEVANT",
       published_at: members.map(m => m.published_at || "").sort().at(-1),
+      starts_on: members.every(m => m.starts_on === members[0].starts_on) ? members[0].starts_on : "",
       ends_on: members.every(m => m.ends_on === members[0].ends_on) ? members[0].ends_on : "",
     });
   }
@@ -90,6 +91,25 @@ function visible(state) {
     ends: (a, b) => (a.ends_on || "9999").localeCompare(b.ends_on || "9999"),
   }[state.sort];
   return [...rows].sort(by);
+}
+
+function groupTitle(members, headline) {
+  const counts = new Map();
+  for (const member of members) {
+    const value = headline === TITLE_KEY ? member.title : valueOf(member.extracted?.[headline]);
+    const title = String(value ?? "").trim();
+    if (!title) continue;
+    const key = title.toLowerCase();
+    if (!counts.has(key)) counts.set(key, { title, count: 0 });
+    counts.get(key).count++;
+  }
+
+  // Map iteration follows source order, so the first spelling wins ties.
+  let best;
+  for (const candidate of counts.values()) {
+    if (!best || candidate.count > best.count) best = candidate;
+  }
+  return best?.title || members.find(m => m.title?.trim())?.title.trim() || "";
 }
 
 function headlineOf(r, headline) {

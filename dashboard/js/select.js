@@ -17,7 +17,6 @@ for (const select of document.querySelectorAll("select.select")) {
   trigger.setAttribute("aria-controls", menu.id);
   select.before(wrap);
   wrap.append(trigger, menu);
-  select.style.display = "none";
 
   function close() {
     menu.hidden = true;

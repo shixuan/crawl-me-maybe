@@ -73,3 +73,19 @@ test('source comparison counts distinct new URLs across results', () => {
   const rows = [{source_urls: ['A', 'C']}, {url: 'C'}, {url: 'D'}];
   assert.deepEqual([...results.newSourceUrls(rows, new Set(['A', 'B']))], ['C', 'D']);
 });
+
+test('group titles follow the headline and break ties in source order', () => {
+  const state = resultState();
+  state.rows = ['First', ' Second ', 'SECOND', 'first'].map((name, i) => ({
+    item_id: String(i), title: i ? 'Workshop' : 'First page', extracted: {name: {value: name}},
+  }));
+  state.groups = [{members: ['0', '1', '2', '3'], overview: 'Summary'}];
+  state.headline = 'name';
+  assert.equal(results.groupedRows(state)[0].title, 'First');
+  state.rows[3].extracted.name.value = ' ';
+  assert.equal(results.groupedRows(state)[0].title, 'Second');
+  state.headline = 'missing';
+  assert.equal(results.groupedRows(state)[0].title, 'First page');
+  state.headline = results.TITLE_KEY;
+  assert.equal(results.groupedRows(state)[0].title, 'Workshop');
+});

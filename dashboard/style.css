@@ -73,11 +73,6 @@ body {
   align-items: start;
 }
 
-@media (max-width: 940px) {
-  .layout { grid-template-columns: minmax(0, 1fr); }
-  .rail { position: static; }
-}
-
 .rail { position: sticky; top: 20px; }
 
 /* -- cards ---------------------------------------------------------- */
@@ -136,7 +131,7 @@ body {
 /* The run's own words, so the page never has to describe the goal.
    Labelled, because unannounced prose at the top of a page reads as
    the page talking rather than as something the reader once typed. */
-.goal-block { margin: 0 0 14px; }
+.goal-block { margin: 0 0 14px; overflow-wrap: anywhere; }
 
 .goal-label {
   display: block;
@@ -156,6 +151,7 @@ body {
 }
 
 .filters { margin-bottom: 18px; }
+#toggle-filters { display: none; }
 .filter-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
 .filter-row[hidden] { display: none; }
 .filter-row + .filter-row { margin-top: 12px; }
@@ -179,10 +175,6 @@ body {
   width: 100%;
   min-width: 0;
   text-overflow: ellipsis;
-}
-
-@media (max-width: 640px) {
-  .filter-row.meta-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 .search {
@@ -210,6 +202,34 @@ body {
   box-shadow: var(--shadow-hover);
 }
 
+/* Slightly wider end caps ease the transition into the straight edges. */
+.select, .chip, .action {
+  border-radius: 120px / 100px;
+  corner-shape: superellipse(1.2);
+}
+
+.action {
+  font: 600 13px var(--rounded);
+  padding: 7px 14px;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+  transition: background .12s ease, box-shadow .16s ease, transform .12s ease;
+}
+
+.action:hover {
+  background: var(--accent-hover);
+  box-shadow: var(--shadow-hover);
+  transform: translateY(-1px);
+}
+.action:active { transform: translateY(0); box-shadow: var(--shadow); }
+
+.open { font-size: 12px; line-height: inherit; padding: 3px 12px; }
+
 .select {
   font-family: var(--rounded);
   font-weight: 600;
@@ -217,7 +237,6 @@ body {
   color: var(--muted);
   background: var(--control);
   border: 0;
-  border-radius: 999px;
   padding: 7px 14px;
   cursor: pointer;
   outline: none;
@@ -231,6 +250,8 @@ body {
   box-shadow: var(--shadow-hover);
 }
 
+select.select { display: none; }
+.field[hidden] { display: none; }
 .dropdown { position: relative; min-width: 0; }
 .select-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dropdown > .select {
@@ -291,14 +312,13 @@ body {
   box-shadow: var(--shadow);
   background: var(--control);
   color: var(--muted);
-  border-radius: 999px;
   padding: 6px 14px;
   cursor: pointer;
   transition: all .12s ease;
 }
 
 .chip:hover { box-shadow: var(--shadow-hover); color: var(--accent-deep); }
-.chip[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.chip:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--accent); color: var(--on-accent); }
 
 .field {
   display: inline-flex;
@@ -416,6 +436,8 @@ body {
   min-width: 200px;
 }
 
+.source-count { font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+
 .result-title a { color: inherit; text-decoration: none; }
 .result-title a:hover { color: var(--accent-deep); }
 
@@ -440,11 +462,7 @@ body {
   padding: 2px 9px;
 }
 
-/* Pushed to the far end of its line: it is the one thing on a card a
-   reader scans down a column for, so it has to sit at a fixed edge. */
-/* The middle of the line gives way rather than wrapping, so the date
-   stays on the same line as the text it belongs to. */
-.result-sub > span:not(.when-range) {
+.result-sub > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -470,30 +488,6 @@ body {
   align-items: center;
   flex-wrap: wrap;
 }
-
-/* The one thing on a card that leaves the page, so it is the one thing
-   that looks pressable rather than written. */
-.open {
-  font-family: var(--rounded);
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--on-accent);
-  background: var(--accent);
-  border-radius: 999px;
-  padding: 3px 12px;
-  text-decoration: none;
-  white-space: nowrap;
-  box-shadow: var(--shadow);
-  transition: background .12s ease, box-shadow .16s ease, transform .12s ease;
-}
-
-.open:hover {
-  background: var(--accent-hover);
-  box-shadow: var(--shadow-hover);
-  transform: translateY(-1px);
-}
-
-.open:active { transform: translateY(0); box-shadow: var(--shadow); }
 
 .summary { margin: 12px 0 0; color: #3d3d45; }
 
@@ -572,7 +566,7 @@ body {
 }
 
 .run-id { overflow-wrap: anywhere; }
-#compare-dialog {
+dialog {
   width: min(28rem, 90vw);
   max-height: 80vh;
   height: min(28rem, 80vh);
@@ -583,13 +577,27 @@ body {
   background: var(--card);
   box-shadow: var(--shadow-hover);
 }
-#compare-dialog::backdrop { background: rgb(0 0 0 / 32%); }
-#compare-dialog header, .baseline-row { display: flex; align-items: center; gap: 8px; }
-#compare-dialog header { justify-content: space-between; margin-bottom: 10px; }
-#compare-title { margin: 0; }
+dialog::backdrop { background: rgb(0 0 0 / 32%); }
+dialog header, .baseline-row { display: flex; align-items: center; gap: 8px; }
+dialog header { justify-content: space-between; margin-bottom: 10px; }
+dialog .card-title { margin: 0; }
 .baseline-row { position: relative; padding: 5px 0; }
 .baseline-choice { flex: 1; min-width: 0; margin: 0; }
-.prompt-info { width: 28px; height: 28px; padding: 0; }
+dialog header .action, .prompt-info {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+}
+.prompt-info {
+  font: 600 13px var(--rounded);
+  color: var(--muted);
+  background: var(--control);
+  border: 0;
+  box-shadow: var(--shadow);
+  cursor: help;
+}
+.prompt-info[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
 .baseline-prompt {
   display: none;
   position: absolute;
@@ -608,5 +616,67 @@ body {
   border-radius: var(--round-sm);
   box-shadow: var(--shadow-hover);
 }
-.prompt-info:hover + .baseline-prompt, .prompt-info:focus-visible + .baseline-prompt,
-.baseline-prompt:hover { display: block; }
+.prompt-info[aria-expanded="true"] + .baseline-prompt { display: block; }
+
+@media (hover: hover) and (pointer: fine) {
+  .prompt-info:hover { background: var(--accent); color: var(--on-accent); }
+  .prompt-info:hover + .baseline-prompt, .baseline-prompt:hover { display: block; }
+}
+
+/* The mobile dialog uses the same run list and checkbox as the sidebar. */
+.current-run, .rail form { display: none; }
+#run-dialog { padding: 0; }
+#run-dialog .rail-card { height: 100%; max-height: none; box-shadow: none; }
+
+@media (max-width: 940px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .rail { position: static; }
+  .rail .rail-card { display: none; }
+  .current-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  #run-summary { font: 700 14px/1.5 var(--rounded); }
+  .field { min-height: 40px; }
+  .field input { width: 19px; height: 19px; }
+
+  /* Let the platform handle long option lists and the on-screen keyboard. */
+  .dropdown { display: none; }
+  select.select:not([hidden]) { display: block; }
+  .meta-row .field { flex-direction: column; align-items: stretch; gap: 4px; }
+
+  .search, select.select { font-size: 16px; min-width: 0; }
+  .source-evidence > summary { min-height: 44px; }
+  .result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .result-title { min-width: 0; }
+  .result-title:has(~ .when-tag) { grid-row: span 2; }
+  .class-tag, .when-tag, .when-range { justify-self: end; }
+}
+
+@media (max-width: 640px) {
+  body { padding: 0 12px 36px; }
+  .masthead { container-type: inline-size; padding: 18px 4px 14px; }
+  .tagline { display: none; }
+  .wordmark {
+    font-size: calc(100cqw / var(--title-width-em, 9));
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .card, .result { padding: 14px; }
+  .goal-prompt { max-height: 8em; overflow-y: auto; }
+  .filter-row { gap: 8px; }
+  #toggle-filters { display: block; }
+  .filters:has(#toggle-filters[aria-expanded="false"]) :is(#comparison, #chips, #when-chips, .meta-row > :not(.tally)) {
+    display: none;
+  }
+  .filter-row.meta-row { grid-template-columns: minmax(0, 1fr); }
+  .meta-row .field:not([hidden]) {
+    display: grid;
+    grid-template-columns: 5em minmax(0, 1fr);
+    align-items: center;
+  }
+  #baseline-name:empty { display: none; }
+  #comparison .field { margin-left: auto; }
+  .result-head, .result-sub { gap: 6px 8px; }
+  .when-range { max-width: 9em; white-space: normal; text-align: right; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .result-ended::before { font-size: 8vw; }
+  dialog { padding: 14px; }
+}
