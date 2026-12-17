@@ -1,5 +1,5 @@
 /* Equal space above and below the card, with room for the header on short screens. */
-body:has(#setup:not([hidden])) {
+body:has(.installer:not([hidden])) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 1fr auto 1fr;
@@ -18,13 +18,13 @@ body:has(#setup:not([hidden])) {
   transition: height .42s ease, opacity .24s ease .12s;
 }
 
-.setup-output:has(#log:not([hidden])) {
+.setup-output:has(pre:not([hidden])) {
   height: calc(clamp(160px, 32svh, 320px) + 18px);
   opacity: 1;
   visibility: visible;
 }
 
-#log {
+.setup-output pre {
   position: relative;
   top: 18px;
   height: calc(100% - 18px);
@@ -41,8 +41,8 @@ body:has(#setup:not([hidden])) {
 
 #setup footer { display: flex; align-items: center; gap: 12px; }
 #status { flex: 1; font-size: 14px; }
-#setup .action { padding: 11px 24px; font-size: 15px; }
-#setup .action:disabled {
+:is(.installer, .settings) .action { padding: 11px 24px; font-size: 15px; }
+:is(.installer, .settings) .action:disabled {
   background: var(--control);
   color: #686870;
   cursor: default;

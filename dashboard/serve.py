@@ -26,6 +26,8 @@ STATIC = Path(__file__).parent / "static"
 
 
 class LocalHandler(SimpleHTTPRequestHandler):
+    token = secrets.token_urlsafe(32)
+
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, directory=str(STATIC), **kw)
 
@@ -44,6 +46,15 @@ class LocalHandler(SimpleHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
+
+    def _authorized(self) -> bool:
+        token = self.headers.get("X-Setup-Token", "")
+        if self.headers.get("Origin") != f"http://{self.headers['Host']}" or not secrets.compare_digest(
+            token.encode(), self.token.encode()
+        ):
+            self._json({"error": "Reload this page and try again."}, 403)
+            return False
+        return True
 
     def _json(self, payload: dict[str, Any], status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode()
@@ -64,7 +75,7 @@ class SetupHandler(LocalHandler):
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/setup":
-            self._json(self.installer.status())
+            self._json({**self.installer.status(), "token": self.token})
         elif path.startswith("/api/"):
             self.send_error(404)
         else:
@@ -74,11 +85,7 @@ class SetupHandler(LocalHandler):
         if self.path != "/api/setup":
             self._json({"error": "no such endpoint"}, 404)
             return
-        token = self.headers.get("X-Setup-Token", "")
-        if self.headers.get("Origin") != f"http://{self.headers['Host']}" or not secrets.compare_digest(
-            token.encode(), self.installer.token.encode()
-        ):
-            self._json({"error": "Reload this page to start installation."}, 403)
+        if not self._authorized():
             return
         if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != "0":
             self._json({"error": "no request body expected"}, 400)
@@ -88,14 +95,77 @@ class SetupHandler(LocalHandler):
 
 
 class Handler(LocalHandler):
-    """Dashboard assets, plus a small read-only API."""
+    """Dashboard assets, read-only results and local settings."""
 
     results_dir = Path("results")
+    installer = bootstrap.Installer()
+
+    def _settings(self, path: str, data: dict | None = None) -> None:
+        from scripts.wizard import advanced, env, model
+
+        try:
+            if data is None:
+                readers = {
+                    "model": model.current,
+                    "catalog": model.chat_models,
+                    "advanced": advanced.fields,
+                    "sources": env.source_options,
+                    "env": self.installer.status,
+                }
+                if path in readers:
+                    self._json({"data": readers[path](), "token": self.token})
+                    return
+            elif path == "env":
+                sources = data.get("sources")
+                if data.keys() != {"sources"} or not isinstance(sources, list) or not sources:
+                    raise ValueError("Select at least one source.")
+                if self.installer.start(env.extras_for(sources)):
+                    self._json({"data": self.installer.status()}, 202)
+                else:
+                    self._json({"error": "An installation is already running. Refresh to see its progress."}, 409)
+                return
+            elif path in {"model", "advanced"}:
+                if path == "model":
+                    model.save_model_settings(data)
+                    self._json({"data": model.current()})
+                else:
+                    advanced.save(data)
+                    self._json({"data": advanced.fields()})
+                return
+            self._json({"error": "no such endpoint"}, 404)
+        except (OSError, UnicodeError):
+            self._json({"error": "Check permissions and UTF-8 encoding for the project .env file."}, 500)
+        except ValueError as error:
+            self._json({"error": str(error)}, 400)
+
+    def do_POST(self) -> None:
+        if not self.path.startswith("/api/settings/"):
+            self._json({"error": "no such endpoint"}, 404)
+            return
+        if not self._authorized():
+            return
+        if self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers:
+            self._json({"error": "Expected JSON."}, 400)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 32768:
+                raise ValueError
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            self._json({"error": "Invalid settings request."}, 400)
+            return
+        self._settings(self.path.removeprefix("/api/settings/"), data)
 
     def do_GET(self) -> None:
         path = urlparse(self.path).path
         if path == "/api/setup":
             self._json({"state": "ready"})
+            return
+        if path.startswith("/api/settings/"):
+            self._settings(path.removeprefix("/api/settings/"))
             return
         if not path.startswith("/api/"):
             super().do_GET()

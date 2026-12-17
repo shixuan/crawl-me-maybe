@@ -1,0 +1,38 @@
+.page.settings { max-width: 760px; }
+.settings fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.settings fieldset + fieldset { margin-top: 22px; border-top: 1px solid var(--line); }
+.settings legend { padding: 0 12px 0 0; font: 700 16px var(--rounded); }
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  column-gap: 20px;
+}
+.settings label {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  min-width: 0;
+  font: 600 14px var(--rounded);
+}
+.settings .check { display: flex; gap: 10px; align-items: center; }
+.settings .check[hidden] { display: none; }
+.settings input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
+.settings input:not([type="checkbox"]), .settings .select {
+  box-shadow: none;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--round-sm);
+  padding-block: 10px;
+  padding-left: 12px;
+  font: 16px var(--body);
+  color: var(--ink);
+  background-color: var(--page);
+}
+.settings input:not([type="checkbox"], .select), .settings .no-options { padding-right: 12px; }
+.settings :is(input, .select):focus-visible { outline: 2px solid var(--accent); }
+.settings .hint, .settings small { color: var(--muted); font-size: 13px; }
+.settings small { display: block; margin-top: 4px; }
+.settings footer { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
+.settings [role="status"] { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.settings [role="status"].error { color: #ad3344; }

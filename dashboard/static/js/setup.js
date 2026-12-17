@@ -1,3 +1,4 @@
+import { installLog } from "./install-log.js";
 import { fetchSetup, startInstall } from "./api.js";
 
 const setup = document.querySelector("#setup");
@@ -5,22 +6,18 @@ const heading = setup.querySelector("h2");
 const button = setup.querySelector("button");
 const runtime = setup.querySelector("#runtime");
 const status = setup.querySelector("#status");
-const log = setup.querySelector("#log");
+const showLog = installLog(setup);
 
 function render({ state, python, lines, error }) {
   setup.hidden = false;
   runtime.textContent = "Python " + python;
-  const follow = log.scrollTop + log.clientHeight >= log.scrollHeight - 8;
-  log.hidden = state === "idle";
+  showLog(lines);
   heading.textContent = {
     idle: "Install crawl me maybe?",
     failed: "Installation failed",
     installing: "Installing crawl me maybe",
     starting: "Installing crawl me maybe",
   }[state];
-  const output = lines.join("\n");
-  if (log.textContent !== output) log.textContent = output;
-  if (follow) log.scrollTop = log.scrollHeight;
   status.textContent = {
     idle: error || "",
     failed: "Check the log below and retry.",

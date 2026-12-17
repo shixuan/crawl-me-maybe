@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 import platform
 import re
-import secrets
 import subprocess
 import sys
 from collections import deque
@@ -52,12 +51,11 @@ def launch_project(port: int, results: Path) -> None:
 class Installer:
     """One install per server. Refreshing the page reads the same bounded log."""
 
-    def __init__(self, on_ready: Callable[[], None]) -> None:
+    def __init__(self, on_ready: Callable[[], None] | None = None) -> None:
         self._on_ready = on_ready
         self._lock = Lock()
         self._state = "idle"
         self._lines: deque[str] = deque(maxlen=200)
-        self.token = secrets.token_urlsafe(32)
 
     def status(self) -> dict[str, object]:
         with self._lock:
@@ -65,17 +63,16 @@ class Installer:
                 "state": self._state,
                 "python": platform.python_version(),
                 "lines": list(self._lines),
-                "token": self.token,
             }
 
-    def start(self) -> bool:
+    def start(self, extras: tuple[str, ...] = ()) -> bool:
         with self._lock:
-            if self._state not in {"idle", "failed"}:
+            if self._state not in {"idle", "failed", "complete"}:
                 return False
             self._state = "installing"
             self._lines.clear()
             self._lines.append("Checking the project environment…")
-        Thread(target=self._run, name="dashboard-install", daemon=True).start()
+        Thread(target=self._run, args=(extras,), name="dashboard-install", daemon=True).start()
         return True
 
     def _log(self, line: str) -> None:
@@ -84,10 +81,10 @@ class Installer:
         with self._lock:
             self._lines.append(line[:1000])
 
-    def _run(self) -> None:
+    def _run(self, extras: tuple[str, ...]) -> None:
         try:
-            with subprocess.Popen(
-                [sys.executable, "-u", "-m", "scripts.wizard.env"],
+            with subprocess.Popen(  # noqa: S603
+                [sys.executable, "-u", "-m", "scripts.wizard.env", *extras],
                 cwd=ROOT,
                 env={**os.environ, "PIP_NO_INPUT": "1", "PIP_PROGRESS_BAR": "off", "PYTHONUNBUFFERED": "1"},
                 stdin=subprocess.DEVNULL,
@@ -110,5 +107,6 @@ class Installer:
                 self._state = "failed"
             return
         with self._lock:
-            self._state = "starting"
-        self._on_ready()
+            self._state = "starting" if self._on_ready else "complete"
+        if self._on_ready:
+            self._on_ready()

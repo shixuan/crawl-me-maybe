@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/runs.css">
 <link rel="stylesheet" href="css/navigation.css">
 <link rel="stylesheet" href="css/setup.css">
+<link rel="stylesheet" href="css/settings.css">
 <link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
@@ -77,7 +78,7 @@
 </dialog>
 
 <main>
-  <section id="setup" hidden>
+  <section id="setup" class="installer" hidden>
     <div class="card">
       <h2>Install crawl me maybe?</h2>
       <p>This installs the core package for crawling web pages in the project’s <code>.venv</code>.
@@ -87,9 +88,6 @@
         <span id="status" role="status">Checking setup…</span>
         <button class="action" hidden>install</button>
       </footer>
-    </div>
-    <div class="setup-output">
-      <pre id="log" class="card" aria-label="Installation log" tabindex="0" hidden></pre>
     </div>
   </section>
 
@@ -191,25 +189,49 @@
   <h2>jobs</h2>
   <p>Live job controls are coming soon. You can already review saved runs on the <a href="#/dashboard">dashboard</a>.</p>
 </section>
-<section class="card page" data-page="settings/model" hidden>
+<form class="card page settings" data-page="settings/model" id="model-settings" method="post" hidden>
   <h2>model</h2>
-  <p>To choose a provider, select a model or update your API key, run the setup wizard from the project folder.</p>
-  <code>python3 scripts/wizard.py --model</code>
-</section>
+  <p>Choose a provider and model, or enter a custom LiteLLM model ID.</p>
+  <fieldset disabled>
+    <div class="settings-grid">
+      <label>Provider<select name="provider"><option value="">Custom</option></select></label>
+      <label>Model<input name="model" placeholder="openai/gpt-4o-mini" autocomplete="off"></label>
+    </div>
+    <label>API base URL (optional)<input name="base" type="url" placeholder="Provider default"></label>
+    <label>API key<input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+    <label class="check" hidden><input name="remove" type="checkbox"> Remove saved key</label>
+    <p class="hint">Leave the key blank to keep it. Without a key or base URL, model stages are disabled.</p>
+  </fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
 <section class="card page" data-page="settings/sessions" hidden>
   <h2>sessions</h2>
   <p>To save a browser login, run the session wizard from the project folder.</p>
   <code>python3 scripts/wizard.py --session</code>
 </section>
-<section class="card page" data-page="settings/env" hidden>
-  <h2>env</h2>
-  <p>To install dependencies or add optional sources, run the setup wizard from the project folder.</p>
-  <code>python3 scripts/wizard.py --env</code>
-</section>
-<section class="card page" data-page="settings/advanced" hidden>
+<form class="page settings installer" data-page="settings/env" id="env-settings" method="post" hidden>
+  <div class="card">
+    <h2>env</h2>
+    <p>Web pages are included. Install extra sources in the project’s <code>.venv</code>. Shared dependencies are installed once.</p>
+    <fieldset disabled></fieldset>
+    <footer>
+      <span role="status">Loading…</span>
+      <button type="submit" class="action" disabled>install</button>
+    </footer>
+  </div>
+</form>
+<form class="card page settings" data-page="settings/advanced" id="advanced-settings" method="post" hidden>
   <h2>advanced</h2>
-  <p>For now, edit <code>.env</code> in the project folder. See <code>.env.example</code> for model, browser and logging options.</p>
-</section>
+  <p>Change project defaults in <code>.env</code>. Shell variables and command-line flags take precedence.</p>
+  <fieldset disabled></fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
 </main>
 
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>

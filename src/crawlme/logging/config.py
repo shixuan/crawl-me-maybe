@@ -17,6 +17,7 @@ if TYPE_CHECKING:
     from crawlme.config import Settings
 
 
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF")
 _OFF = logging.CRITICAL + 10
 # Bound startup records retained before the log file is attached.
 _BACKLOG_LIMIT = 1000

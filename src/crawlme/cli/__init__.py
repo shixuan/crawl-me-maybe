@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 from crawlme.cli import session
 from crawlme.config import DEFAULTS
 from crawlme.errors import Error
+from crawlme.logging.config import LOG_LEVELS
 from crawlme.platforms import FEED_NAMES
 
 if TYPE_CHECKING:
@@ -128,7 +129,7 @@ def main() -> None:
     )
     run_p.add_argument(
         "--log-level",
-        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"],
+        choices=LOG_LEVELS,
         default=None,
         help="Log verbosity (overrides env LOG_LEVEL)",
     )
@@ -185,7 +186,7 @@ def main() -> None:
     )
     replay_p.add_argument(
         "--log-level",
-        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"],
+        choices=LOG_LEVELS,
         default=None,
         help="Log verbosity (overrides env LOG_LEVEL)",
     )
@@ -195,7 +196,7 @@ def main() -> None:
     dedup_p.add_argument("--goal", help="Goal ID (default: the task's original goal)")
     dedup_p.add_argument("--result-dir", help=f"Result directory (default: {DEFAULTS.result_dir})")
     dedup_p.add_argument("--max-tokens", type=int, help="Token budget for this grouping (default: unlimited)")
-    dedup_p.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"], default=None)
+    dedup_p.add_argument("--log-level", choices=LOG_LEVELS, default=None)
 
     resume_p = sub.add_parser("resume", help="Continue an interrupted crawl from its last checkpoint")
     resume_p.add_argument("task_id")
@@ -209,7 +210,7 @@ def main() -> None:
         default=None,
         help="Replace the checkpoint session files with these files; later files override duplicate entries",
     )
-    resume_p.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"])
+    resume_p.add_argument("--log-level", choices=LOG_LEVELS)
     session.add_arguments(sub)
 
     args = parser.parse_args()

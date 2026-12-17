@@ -59,23 +59,38 @@ def install_step(command: list[str], step: str, hint: str) -> None:
         )
 
 
-def install_env() -> list[str]:
+def source_options() -> dict:
     from crawlme.platforms import SOURCES
 
+    return {
+        name: {"label": source["label"], "components": [COMPONENTS[extra] for extra in source["extras"]]}
+        for name, source in SOURCES.items()
+    }
+
+
+def extras_for(sources: list[str]) -> tuple[str, ...]:
+    from crawlme.platforms import SOURCES
+
+    if any(not isinstance(name, str) or name not in SOURCES for name in sources):
+        raise ValueError("Unknown source.")
+    return tuple(sorted({extra for name in sources for extra in SOURCES[name]["extras"]}))
+
+
+def install_env() -> list[str]:
+    available = source_options()
     section("Optional sources")
     print("Web pages are included. Select any extras below. Shared tools are installed once.")
-    options = {str(i): name for i, name in enumerate(SOURCES, start=1)}
+    options = {str(i): name for i, name in enumerate(available, start=1)}
     for number, name in options.items():
-        components = ", ".join(COMPONENTS[extra] for extra in SOURCES[name]["extras"])
-        option(number, f"{SOURCES[name]['label']} (installs {components})")
+        components = ", ".join(available[name]["components"])
+        option(number, f"{available[name]['label']} (installs {components})")
     selected = choose("Select sources by number, separated by commas or spaces", options, multiple=True)
     sources = [options[number] for number in selected]
-    extras = sorted({extra for source in sources for extra in SOURCES[source]["extras"]})
-    install(extras)
+    install(extras_for(sources))
     return sources
 
 
-def install(extras: list[str]) -> None:
+def install(extras: tuple[str, ...]) -> None:
     """Install into the checkout's environment, independently of the selection UI."""
     python = str(PYTHON)
     venv = ROOT / ".venv"
@@ -143,4 +158,7 @@ def install(extras: list[str]) -> None:
 
 
 if __name__ == "__main__":
-    install([])
+    extras = sys.argv[1:]
+    if not set(extras) <= COMPONENTS.keys():
+        sys.exit("Unknown optional component.")
+    install(tuple(extras))

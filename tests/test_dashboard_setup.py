@@ -59,11 +59,11 @@ def test_install_retry():
         assert installer.start()
         assert not installer.start()
         thread.assert_called_once()
-        thread.call_args.kwargs["target"]()
+        thread.call_args.kwargs["target"](*thread.call_args.kwargs["args"])
         ready.assert_not_called()
         assert installer.status()["state"] == "failed"
         assert "secret" not in str(installer.status()["lines"])
         assert installer.start()
-        thread.call_args.kwargs["target"]()
+        thread.call_args.kwargs["target"](*thread.call_args.kwargs["args"])
         assert installer.status()["state"] == "starting"
         ready.assert_called_once()

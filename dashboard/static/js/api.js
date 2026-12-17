@@ -44,3 +44,15 @@ export function fetchSetup() {
 export function startInstall(token) {
   return api("/api/setup", undefined, { method: "POST", headers: { "X-Setup-Token": token } });
 }
+
+export function readSettings(section) {
+  return api("/api/settings/" + section);
+}
+
+export function writeSettings(section, token, data) {
+  return api("/api/settings/" + section, undefined, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Setup-Token": token },
+    body: JSON.stringify(data),
+  });
+}

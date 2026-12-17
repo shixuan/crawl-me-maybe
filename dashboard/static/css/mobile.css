@@ -7,12 +7,11 @@
   .field { min-height: 40px; }
   .field input { width: 19px; height: 19px; }
 
-  /* Let the platform handle long option lists and the on-screen keyboard. */
-  .dropdown { display: none; }
-  select.select:not([hidden]) { display: block; }
+  .meta-row .dropdown { width: 100%; }
+  .select-option { min-height: 44px; }
   .meta-row .field { flex-direction: column; align-items: stretch; gap: 4px; }
 
-  .search, select.select { font-size: 16px; min-width: 0; }
+  .search, .dropdown .select { font-size: 16px; min-width: 0; }
   .source-evidence > summary { min-height: 44px; }
   .result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .result-title { min-width: 0; }
