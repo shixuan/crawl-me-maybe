@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.8.5](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.4...v0.8.5) (2026-12-17)
+
+
+### Features
+
+* dashboard adaptation for mobile devices ([c4cefe6](https://github.com/shixuan/crawl-me-maybe/commit/c4cefe6457a0beb12c8e7da9def5f83a895169e5))
+* **dashboard:** adapt controls for mobile ([f1407c7](https://github.com/shixuan/crawl-me-maybe/commit/f1407c72002966a13a36eb47ef026c70de77f226))
+* **wizard:** guide browser login and allow individual setup steps ([38292a7](https://github.com/shixuan/crawl-me-maybe/commit/38292a7065d3c4db32008051f5869d61eef94b9a))
+
+
+### Fixes
+
+* **cli:** check sessions before crawling ([4220f9f](https://github.com/shixuan/crawl-me-maybe/commit/4220f9f88a6f25c818b53997f5b2545150b49862))
+* **cli:** match login failures to session files ([7c1db41](https://github.com/shixuan/crawl-me-maybe/commit/7c1db41ff909bca0115fdcdead3d4652009f245e))
+
+
+### Changed
+
+* **browser:** centralize Playwright lifecycle management ([41ea0bf](https://github.com/shixuan/crawl-me-maybe/commit/41ea0bf83d250b9d1fff654e5490d2111ee06f64))
+* **dashboard:** separate data access, result processing and UI modules ([b552f6a](https://github.com/shixuan/crawl-me-maybe/commit/b552f6a03edeffab6eccadc0f799440ac40e570f))
+* **platforms:** define session requirements by operation ([09b272b](https://github.com/shixuan/crawl-me-maybe/commit/09b272b6ee1122094458140a1ff3fa85914cccaf))
+* session loading ([560663c](https://github.com/shixuan/crawl-me-maybe/commit/560663c3e8f3a273834f973ed2433a0d9010d7a2))
+* **session:** identify platform sessions ([1b2625a](https://github.com/shixuan/crawl-me-maybe/commit/1b2625a33109831e4a745551a326e35430a45869))
+
 ## [0.8.4](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.3...v0.8.4) (2026-12-09)
 
 
