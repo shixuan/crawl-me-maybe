@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from crawlme.browser import Browser
 from crawlme.cli.session import SessionError, capture, cmd_session
 
 
@@ -284,3 +285,21 @@ async def test_cdp_timeout_keeps_browser_open_and_existing_file(tmp_path):
     assert out.read_text() == "existing"
     context.close.assert_not_awaited()
     browser.close.assert_not_awaited()
+
+
+async def test_context_creation_failure_closes_owned_browser():
+    native = AsyncMock()
+    native.new_context.side_effect = RuntimeError("context failed")
+    with _playwright(native), pytest.raises(RuntimeError, match="context failed"):
+        await Browser.launch(headless=True)
+    native.close.assert_awaited_once()
+
+
+async def test_browser_close_releases_each_resource_once():
+    native = AsyncMock()
+    with _playwright(native):
+        browser = await Browser.launch(headless=True)
+        await browser.close()
+        await browser.close()
+    native.new_context.return_value.close.assert_awaited_once()
+    native.close.assert_awaited_once()

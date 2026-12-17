@@ -378,12 +378,13 @@ def test_invalid_session_fails_before_run_creation(tmp_path, monkeypatch):
     client_builder.assert_not_called()
 
 
-def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch):
+@pytest.mark.parametrize("prepared", [False, True])
+def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch, prepared):
     from crawlme.scheduler.pipelines import factory
 
     state = {"cookies": [{"name": "s", "value": "secret", "domain": ".reddit.com", "path": "/"}], "origins": []}
-    loader = MagicMock(return_value=state)
-    monkeypatch.setattr(factory, "load_sessions", loader)
+    loader = MagicMock(return_value=factory.BrowserSession(state))
+    monkeypatch.setattr(factory.BrowserSession, "load", loader)
     fetcher_builder = MagicMock(return_value=MagicMock())
     expander_builder = MagicMock(return_value=MagicMock())
     monkeypatch.setattr(factory, "_build_fetcher", fetcher_builder)
@@ -395,8 +396,12 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch):
         llm_api_key="",
         llm_base_url="",
     )
-    factory.create_crawl(cfg)
-    loader.assert_called_once_with(["one.json", "two.json"])
+    session = factory.BrowserSession(state) if prepared else None
+    factory.create_crawl(cfg, session=session)
+    if prepared:
+        loader.assert_not_called()
+    else:
+        loader.assert_called_once_with(["one.json", "two.json"])
     assert fetcher_builder.call_args.kwargs["storage_state"] is state
     assert expander_builder.call_args.kwargs["storage_state"] is state
     assert "secret" not in cfg.model_dump_json()

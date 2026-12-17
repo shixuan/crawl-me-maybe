@@ -145,6 +145,7 @@ class Progress:
     # nothing, which is not the same as a quiet week.
     listings_seen: int = 0
     listings_empty: int = 0
+    refused_platform: str = ""
 
 
 # Statistics are small enough to live with run state for now.
@@ -233,9 +234,10 @@ class RunState(Checkpointable):
         self.progress.listings_empty += empty
 
     @notify
-    def record_refusal(self, reason: str) -> None:
+    def record_refusal(self, reason: str, platform: str = "") -> None:
         if not self.progress.refused_by:
             self.progress.refused_by = reason
+            self.progress.refused_platform = platform
 
     @notify
     def record_failure(self, error: BaseException) -> None:

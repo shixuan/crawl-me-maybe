@@ -43,6 +43,8 @@ def summary(state: RunState, *, tokens_used: int) -> dict[str, Any]:
         "rejected_seeds": list(state.rejected_seeds),
     }
     report["duration_sec"] = round(state.clock.elapsed(), 1)
+    if state.progress.refused_platform:
+        report["refused_platform"] = state.progress.refused_platform
     if stats.not_content:
         report["not_content"] = dict(stats.not_content)
     if state.progress.listings_seen:

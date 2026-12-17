@@ -8,6 +8,7 @@ from enum import Enum, auto
 from typing import Any
 
 from crawlme.analysis import Analyzer
+from crawlme.browser import BrowserSession
 from crawlme.checkpoint import Checkpointer
 from crawlme.config import Settings
 from crawlme.dedup import Grouper
@@ -24,7 +25,7 @@ from crawlme.pioneer.frontier import Frontier
 from crawlme.pioneer.prefilter import PreFilter
 from crawlme.pioneer.ranker import LLMRanker, Ranker
 from crawlme.pioneer.robots import RobotsPolicy
-from crawlme.platforms import ADAPTERS, FeedAdapter
+from crawlme.platforms import ADAPTERS, FeedAdapter, requires_session
 from crawlme.runtime import Limits, Progress, RunState, Stats, Tracker
 from crawlme.scheduler.pipelines.crawl import CrawlPipeline
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
@@ -38,7 +39,6 @@ from crawlme.scheduler.workers import (
     RankingWorker,
 )
 from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
-from crawlme.sessions import load_sessions
 from crawlme.urls import Canonicalizer
 
 logger = logging.getLogger(__name__)
@@ -54,6 +54,7 @@ def create_crawl(
     llm_ranker: Ranker | None = None,
     analyzer: Analyzer | None = None,
     *,
+    session: BrowserSession | None = None,
     budget: TokenBudget | None = None,
     frontier: Frontier | None = None,
     tracking: Tracker | None = None,
@@ -81,7 +82,9 @@ def create_crawl(
     """Assemble crawl dependencies; explicit None disables ranker, seed_expander and grouper."""
     if tracking is not None and run_state is not None and tracking.state is not run_state:
         raise ValueError("run_state must be tracking.state when both are supplied")
-    session = load_sessions(settings.browser_storage_state)
+    if session is None:
+        session = BrowserSession.load(settings.browser_storage_state)
+    storage_state = session.storage_state or None
     budget = budget if budget is not None else TokenBudget(goal.max_tokens if goal else 0)
     if tracking is None:
         run_state = (
@@ -111,7 +114,9 @@ def create_crawl(
         logger.info("ranking with the LLM")
     if isinstance(seed_expander, _Default):
         seed_expander = (
-            _build_seed_expander(settings, storage_state=session, budget=budget) if settings.expand_seeds else None
+            _build_seed_expander(settings, storage_state=storage_state, budget=budget)
+            if settings.expand_seeds
+            else None
         )
     if goal_enhancer is None:
         goal_enhancer = GoalEnhancer.from_settings(settings, budget=budget)
@@ -126,7 +131,7 @@ def create_crawl(
         )
     if fetch is None:
         if fetcher is None:
-            fetcher = _build_fetcher(settings, storage_state=session)
+            fetcher = _build_fetcher(settings, storage_state=storage_state)
         fetch = FetchWorker(
             fetcher,
             robots,
@@ -284,7 +289,7 @@ def _payload_filter(settings: Settings) -> Callable[[str, str], bool] | None:
 def adapters_for(settings: Settings) -> list[FeedAdapter]:
     """Return registered adapters in priority order, excluding session-required ones without a session."""
     has_session = bool(settings.browser_storage_state)
-    return [a for a in ADAPTERS if has_session or not a.NEEDS_SESSION]
+    return [a for a in ADAPTERS if has_session or not requires_session(a.PLATFORM, "fetch")]
 
 
 def _build_harvester(settings: Settings, canonicalizer: Canonicalizer) -> Harvester:

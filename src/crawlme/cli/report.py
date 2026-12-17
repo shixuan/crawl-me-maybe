@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import shlex
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
 from crawlme.analysis import CLASSIFICATIONS
 from crawlme.llm import Stage
-from crawlme.platforms import PageProblem
+from crawlme.platforms import SOURCES, PageProblem, SessionRequirement, session_command, session_path
 
 
 @dataclass(frozen=True)
@@ -23,6 +25,37 @@ _REFUSALS = frozenset({"LOGIN_REQUIRED", "RATE_LIMITED", "FATAL"})
 def exit_code(stopping_reason: str | None) -> int:
     """Return 1 if any combined stop reason is a refusal or fatal error, otherwise 0."""
     return 1 if _REFUSALS.intersection((stopping_reason or "").split("+")) else 0
+
+
+def session_advice(
+    missing: dict[str, SessionRequirement] | None = None,
+    paths: Sequence[str] = (),
+    *,
+    file_path: str = "",
+    replace: bool = False,
+) -> str:
+    if not missing:
+        platforms = ", ".join(sorted(name for name, source in SOURCES.items() if "session" in source))
+        command = f"crawl session {shlex.quote(file_path)} --feed PLATFORM"
+        if replace:
+            action = "Log in again to replace this file"
+            command += " --force"
+        else:
+            action = "Check the path or create the missing file"
+        return (
+            f"{action} (replace PLATFORM with one of: {platforms}):\n"
+            f"    {command}\n"
+            "  Or use --session to specify another valid session file."
+        )
+
+    lines = []
+    for name, requirement in missing.items():
+        action = "crawling" if requirement.operation == "fetch" else "searching"
+        lines.append(f"{action} {name} needs a session.")
+        lines.append(f"  Create one with: {session_command(name)}")
+    files = [*paths, *(session_path(name) for name in missing)]
+    lines.append(f"  Rerun with --session {shlex.join(files)}")
+    return "\n".join(lines)
 
 
 def make_report(summary: dict[str, Any]) -> Report:
@@ -89,18 +122,33 @@ def stage_lines(s: dict[str, Any]) -> list[str]:
 
 
 def _refusal_advice(s: dict[str, Any]) -> list[str]:
-    """Return recovery instructions for recognized refusal codes."""
+    """Only suggest replacing a file when it is the sole match and contains no other domains."""
     if "LOGIN_REQUIRED" not in str(s.get("reason", "")):
         return []
-    sessions = s.get("session") or []
-    path = sessions[0] if len(sessions) == 1 else "./session.json"
-    platform = s.get("platform") or ""
-    feed = f" --feed {platform}" if platform else ""
-    return [
-        _RULE,
-        "the platform asked for a login. Make a fresh session with:",
-        f"  crawl session {path}{feed} --force",
-    ]
+    platform = s.get("refused_platform", "")
+    if platform not in SOURCES or "session" not in SOURCES[platform]:
+        return [
+            _RULE,
+            "A platform requested a login. Run crawl session --help for login instructions.",
+            "Use --session to supply valid session files.",
+        ]
+
+    name = SOURCES[platform]["label"]
+    paths = s.get("session_files", [])
+    lines = [_RULE, f"{name} requires you to log in again."]
+    if len(paths) == 1 and s.get("shared_session") is False:
+        lines.extend(["Refresh your session with:", f"  {session_command(platform, paths[0])} --force"])
+        return lines
+
+    if len(paths) > 1:
+        lines.append(f"These files contain {name} data. Check which one to refresh:")
+        lines.extend(f"  {path}" for path in paths)
+    elif paths:
+        lines.append(f"Replacing {paths[0]} could remove data for other sites.")
+    else:
+        lines.append(f"No session file could be matched to {name}.")
+    lines.append(f"Use crawl session with --feed {platform} to save a separate file, then pass it last to --session.")
+    return lines
 
 
 def _own_seed_lines(s: dict[str, Any]) -> list[str]:

@@ -7,6 +7,7 @@ from crawlme.digest import Page
 from crawlme.discovery import Harvest
 from crawlme.goals import Goal
 from crawlme.pioneer import Candidate, FrontierItem
+from crawlme.platforms import PageProblem
 from crawlme.runtime import Limits, Progress, RunState, Stats, Tracker, why_retire
 from crawlme.urls import URL
 
@@ -54,6 +55,26 @@ def test_reset_uses_current_state():
     tracking.analysis(AnalysisResult(url_key="p", relevance_score=0.9))
     assert tracking.state.progress.relevant_found == 1
     assert old_progress.relevant_found == 0
+
+
+def test_login_refusal_platform_survives_restore():
+    tracking = _tracking()
+    url = URL(raw="https://instagram.com/p", canonical="https://instagram.com/p", url_key="p")
+    tracking.state.pages.open("p", url.canonical, "seed")
+    tracking.discovered(
+        Page(url=url, url_key="p"),
+        FrontierItem(url=url, url_key="p", seed_url_key="seed"),
+        Harvest([], PageProblem.LOGIN_REQUIRED, platform="instagram"),
+    )
+    saved = tracking.state.dump()
+    restored = _tracking().state
+    restored.restore(saved)
+    assert restored.progress.refused_platform == "instagram"
+
+    del saved["progress"]["refused_platform"]
+    restored.restore(saved)
+    assert restored.progress.refused_by == "login_required"
+    assert restored.progress.refused_platform == ""
 
 
 def test_late_analysis_joins_run_state():

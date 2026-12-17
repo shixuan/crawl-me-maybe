@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -162,3 +163,53 @@ async def test_reject_checkpoint(tmp_path, capsys, monkeypatch, payload):
     assert error.value.code == 1
     message = "no recovery checkpoint" if payload is None else "unsupported checkpoint version"
     assert message in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("case", ["valid", "missing", "invalid", "expired"])
+async def test_resume_saved_session_and_override(tmp_path, capsys, monkeypatch, case):
+    storage = Storage.create(tmp_path)
+    await storage.start()
+    storage.save_task({"task_id": "test", "state": "INTERRUPTED"})
+    saved = tmp_path / "saved.json"
+    cookie = {"name": "id", "value": "x", "domain": ".instagram.com"}
+    if case == "expired":
+        cookie["expires"] = 1
+    if case != "missing":
+        saved.write_text("{" if case == "invalid" else json.dumps({"cookies": [cookie]}))
+    payload = {
+        "version": VERSION,
+        "task": {"task_id": "test", "goal_id": "goal"},
+        "goal": {"goal_id": "goal", "prompt": "coffee"},
+        "settings": {"browser_storage_state": [str(saved)]},
+        "analysis": False,
+        "ranking": False,
+        "dedup": False,
+    }
+    storage.save_checkpoint({"checkpoint_id": "test-latest", "checkpoint_json": payload})
+    await storage.close()
+    args = argparse.Namespace(command="resume", task_id="test", result_dir=str(tmp_path), log_level=None, session=None)
+    factory = MagicMock(side_effect=RuntimeError("stop before engine startup"))
+    monkeypatch.setattr("crawlme.cli.resume.create_crawl", factory)
+    if case == "valid":
+        with pytest.raises(RuntimeError, match="stop before engine startup"):
+            await _dispatch(args)
+        assert factory.call_args.args[0].browser_storage_state == [str(saved)]
+        assert factory.call_args.kwargs["session"].storage_state["cookies"] == [cookie]
+        return
+    with pytest.raises(SystemExit):
+        await _dispatch(args)
+    factory.assert_not_called()
+    err = capsys.readouterr().err
+    assert f"crawl session {saved} --feed PLATFORM" in err
+    assert ("--force" in err) == (case != "missing")
+    assert "use --session" in err
+    assert str(saved) in err
+    assert {"missing": "not found", "invalid": "not readable JSON", "expired": "expired"}[case] in err
+
+    replacement = tmp_path / "custom.json"
+    replacement.write_text('{"cookies":[{"name":"id","value":"y","domain":".instagram.com"}]}')
+    args.session = [str(replacement)]
+    with pytest.raises(RuntimeError, match="stop before engine startup"):
+        await _dispatch(args)
+    assert factory.call_args.args[0].browser_storage_state == args.session
+    assert factory.call_args.kwargs["session"].storage_state["cookies"][0]["value"] == "y"

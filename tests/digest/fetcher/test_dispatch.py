@@ -9,7 +9,7 @@ import pytest
 
 from crawlme.digest import DispatchingFetcher, FetchResult
 from crawlme.pioneer import FrontierItem
-from crawlme.platforms import ADAPTERS, instagram, reddit
+from crawlme.platforms import ADAPTERS, instagram, reddit, requires_session
 from crawlme.urls import URL
 
 
@@ -123,6 +123,6 @@ def test_walled_skipped():
     from crawlme.scheduler.pipelines.factory import adapters_for
 
     d, http, browser = _pair(adapters_for(Settings(_env_file=None)))
-    assert not any(a.NEEDS_SESSION for a in d._rendered)
+    assert not any(requires_session(a.PLATFORM, "fetch") for a in d._rendered)
     assert d._pick("https://www.instagram.com/someone/") is http
     assert d._pick("https://www.reddit.com/r/Python/") is browser

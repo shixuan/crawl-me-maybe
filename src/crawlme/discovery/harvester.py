@@ -62,7 +62,7 @@ class Harvester:
             # Not an empty page: a page that is not content at all. Saying
             # so is what stops a renamed account reading as a quiet one.
             logger.warning("harvest.not_content url=%s problem=%s", page.url.canonical, problem.value)
-            return Harvest([], problem)
+            return Harvest([], problem, platform=adapter.PLATFORM)
         if adapter.parse_item(html, page.url.canonical) is not None:
             return Harvest([])
 

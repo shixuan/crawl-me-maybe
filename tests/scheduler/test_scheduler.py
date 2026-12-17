@@ -132,14 +132,15 @@ async def test_refusal_stops():
     sched.pipeline._tracking.problem(PageProblem.UNAVAILABLE)
     assert sched.pipeline.run_state.progress.refused_by == "", "a gone account is not a reason to stop"
 
-    sched.pipeline._tracking.problem(PageProblem.BLOCKED)
+    sched.pipeline._tracking.problem(PageProblem.BLOCKED, "reddit")
     assert sched.pipeline.run_state.progress.refused_by == "blocked"
 
     # Later refusals do not overwrite: the first one is what ended it.
-    sched.pipeline._tracking.problem(PageProblem.LOGIN_REQUIRED)
+    sched.pipeline._tracking.problem(PageProblem.LOGIN_REQUIRED, "instagram")
     assert sched.pipeline.run_state.progress.refused_by == "blocked"
 
     assert sched.pipeline.run_state.stats.not_content == {"unavailable": 1, "blocked": 1, "login_required": 1}
+    assert sched.pipeline.summary()["refused_platform"] == "reddit"
     assert sched.pipeline.summary()["not_content"] == {"unavailable": 1, "blocked": 1, "login_required": 1}
 
 

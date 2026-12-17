@@ -12,7 +12,6 @@ from typing import Any
 
 from crawlme.digest import FetchResult, Page, Payload
 from crawlme.digest.models import PageSource
-from crawlme.platforms import requires_session
 from crawlme.platforms.base import FeedDependencyError
 from crawlme.platforms.models import FeedItem, Listing, PageProblem
 
@@ -26,9 +25,6 @@ DOMAIN = ""
 
 # A feed states every entry it has in the document it hands over.
 SCROLLS = 0
-
-# A feed is served to anyone; nothing here is behind a login.
-NEEDS_SESSION = requires_session(PLATFORM)
 
 # A feed is markup already.
 NEEDS_RENDERING = False

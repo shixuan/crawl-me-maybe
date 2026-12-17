@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -176,9 +177,9 @@ def test_session_browser(_installed, tmp_path):
 
     cfg = captured["cfg"]
     assert cfg.browser_storage_state == [state]
-    from crawlme.sessions import load_sessions
+    from crawlme.browser import BrowserSession
 
-    merged = load_sessions(cfg.browser_storage_state)
+    merged = BrowserSession.load(cfg.browser_storage_state).storage_state
     fetcher = _build_fetcher(cfg, storage_state=merged)
     platform = fetcher._pick("https://www.instagram.com/someone/")
     assert isinstance(platform, PlaywrightFetcher)
@@ -407,9 +408,9 @@ def test_budget_aliases(tmp_path):
 
 
 def _session(tmp_path) -> str:
-    """A feed run refuses to start without one, so every feed test needs it."""
+    """An Instagram session with a custom filename."""
     f = tmp_path / "session.json"
-    f.write_text('{"cookies": [{"name": "s", "value": "x"}], "origins": []}')
+    f.write_text('{"cookies": [{"domain": ".instagram.com", "name": "s", "value": "x"}], "origins": []}')
     return str(f)
 
 
@@ -429,8 +430,17 @@ def _installed():
 # the session preflight ---------------------------------------------------
 
 
-def test_session_missing(tmp_path, capsys, _installed):
-    """It used to raise inside the fetcher, several hundred pages in."""
+@pytest.mark.parametrize(
+    "content, message",
+    [
+        (None, "Session file not found"),
+        ("{", "not readable JSON"),
+        ('{"cookies":[{"name":"id","value":"x","expires":1}]}', "expired"),
+    ],
+)
+def test_session_file_error(tmp_path, capsys, _installed, content, message):
+    if content is not None:
+        (tmp_path / "my session.json").write_text(content)
     argv = [
         "crawl",
         "run",
@@ -438,60 +448,95 @@ def test_session_missing(tmp_path, capsys, _installed):
         "--seeds",
         "https://instagram.com/x/",
         "--session",
-        str(tmp_path / "nope.json"),
+        str(tmp_path / "my session.json"),
     ]
     with patch("sys.argv", argv):
         with pytest.raises(SystemExit):
             main()
     err = capsys.readouterr().err
-    assert "storage state file not found" in err
-    assert "nope.json" in err
+    assert message in err
+    assert "my session.json" in err
+    assert f"crawl session '{tmp_path / 'my session.json'}' --feed PLATFORM" in err
+    assert ("--force" in err) == (content is not None)
+    assert "use --session" in err
 
 
-def test_walled_refused(tmp_path, capsys):
-    """The flag was never what decided this.
-
-    Pasting profile URLs into --seeds and forgetting --feed walked
-    straight past the old check and fetched login pages: six hundred
-    kilobytes of markup holding nine characters of text, judged
-    irrelevant, reported as a finished crawl of a quiet platform.
-    """
-    from crawlme.cli.run import _check_session
-
-    args = argparse.Namespace(session=None, seeds="https://www.instagram.com/cafe/")
-    with pytest.raises(ValueError) as error:
-        _check_session(args, [])
-    assert "crawling instagram needs a session" in str(error.value)
-
-
-def test_walled_in_file(tmp_path, capsys):
-    """A list in a file is the same list, so it gets the same answer."""
-    from crawlme.cli.run import _check_session
-
-    f = tmp_path / "seeds.json"
-    f.write_text('{"seeds": ["https://www.instagram.com/cafe/"]}')
-    args = argparse.Namespace(session=None, seeds=str(f))
-    with pytest.raises(ValueError) as error:
-        _check_session(args, [])
-    assert "instagram" in str(error.value)
+@pytest.mark.parametrize("file", [False, True])
+def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch, file):
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    seeds = "https://www.instagram.com/cafe/"
+    if file:
+        path = tmp_path / "seeds.json"
+        path.write_text('{"seeds": ["https://www.instagram.com/cafe/"]}')
+        seeds = str(path)
+    with patch("sys.argv", ["crawl", "run", "test", "--seeds", seeds]), patch("crawlme.cli.run.create_crawl") as create:
+        with pytest.raises(SystemExit):
+            main()
+    create.assert_not_called()
+    err = capsys.readouterr().err
+    assert "crawling instagram needs a session" in err
+    assert "crawl session ./ig-session.json --feed instagram" in err
 
 
-def test_feed_needs_session(capsys):
-    """A warning here scrolls past, and the run spends a browser on it.
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--platform", "reddit"],
+        ["--seeds", "https://reddit.com/r/coffee/", "--expand-seeds"],
+        ["--seeds", "https://reddit.com/r/coffee/", "--platform", "instagram"],
+    ],
+)
+def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, flags):
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    path = _session(tmp_path)
+    with (
+        patch("sys.argv", ["crawl", "run", "test", *flags, "--session", path]),
+        patch("crawlme.cli.run.create_crawl") as create,
+        pytest.raises(SystemExit),
+    ):
+        main()
+    create.assert_not_called()
+    err = capsys.readouterr().err
+    assert "searching reddit needs a session" in err
+    assert f"--session {path} ./reddit-session.json" in err
 
-    Every fetch would land on the platform's login page, which reads as
-    a platform with nothing on it.
-    """
-    from crawlme.cli.run import _check_session
 
-    with pytest.raises(ValueError) as error:
-        _check_session(argparse.Namespace(session=None, seeds="https://www.instagram.com/cafe/"), [])
-    assert "crawl session" in str(error.value)
+def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed):
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    instagram = _session(tmp_path)
+    reddit = tmp_path / "custom.json"
+    reddit.write_text('{"cookies": [{"domain": ".reddit.com", "name": "s", "value": "x"}]}')
+    argv = ["crawl", "run", "test", "--platform", "instagram,reddit", "--session", instagram]
+    with patch("sys.argv", argv), pytest.raises(SystemExit):
+        main()
+    err = capsys.readouterr().err
+    assert "--feed reddit" in err
+    assert "--feed instagram" not in err
+    captured = {}
+    with (
+        patch("sys.argv", [*argv, str(reddit)]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    assert captured["cfg"].browser_storage_state == [instagram, str(reddit)]
+
+
+def test_reddit_fetch_without_search(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    monkeypatch.setenv("EXPAND_SEEDS", "false")
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://reddit.com/r/coffee/"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    assert not captured["cfg"].expand_seeds
 
 
 def test_instagram_env_session(tmp_path, monkeypatch, _installed):
     session = tmp_path / "state.json"
-    session.write_text('{"cookies": [{"name": "s", "value": "x"}]}')
+    session.write_text('{"cookies": [{"domain": ".instagram.com", "name": "s", "value": "x"}]}')
     monkeypatch.setenv("BROWSER_STORAGE_STATE", str(session))
     captured: dict = {}
     with (
@@ -500,6 +545,7 @@ def test_instagram_env_session(tmp_path, monkeypatch, _installed):
     ):
         main()
     assert captured["cfg"].browser_storage_state == [str(session)]
+    assert captured["overrides"]["session"].storage_state["cookies"][0]["domain"] == ".instagram.com"
 
 
 # optional installs -------------------------------------------------------
@@ -601,22 +647,50 @@ def test_session_sets_no_depth(_installed, tmp_path, flags, expected_depth):
     assert captured["goal"].depth_limit == expected_depth
 
 
-def test_login_refusal_advice():
-    """The stop code is for a machine. This is the one ending with an
-    obvious next step, and the run cannot say it any other way."""
-    from crawlme.cli.report import format_summary
+@pytest.mark.parametrize(
+    "domains, platform, expected",
+    [
+        ([["reddit.com"], [".Instagram.com"]], "instagram", "--feed instagram --force"),
+        ([["instagram.com"], [".reddit.com"]], "reddit", "--feed reddit --force"),
+        ([["instagram.com"], ["www.instagram.com"]], "instagram", "These files contain Instagram data"),
+        ([["instagram.com", "reddit.com"]], "instagram", "could remove data for other sites"),
+        ([["instagram.com", "other.org"]], "instagram", "could remove data for other sites"),
+        ([["notinstagram.com"]], "instagram", "No session file could be matched"),
+        ([["instagram.com"]], "", "crawl session --help"),
+    ],
+)
+def test_login_refusal_advice(tmp_path, domains, platform, expected, capsys, _installed):
+    paths = []
+    for index, hosts in enumerate(domains):
+        path = tmp_path / f"custom {index}.json"
+        cookies = [{"domain": host, "name": "id", "value": "secret"} for host in hosts]
+        path.write_text(json.dumps({"cookies": cookies}))
+        paths.append(str(path))
+    summary = {"state": "COMPLETED", "reason": "LOGIN_REQUIRED", "refused_platform": platform}
 
-    out = format_summary(
-        {"state": "COMPLETED", "reason": "LOGIN_REQUIRED", "session": ["./ig.json"], "platform": "instagram"}
-    )
-    assert "crawl session ./ig.json --feed instagram --force" in out
+    def capture(cfg, goal=None, **overrides):
+        pipeline = _capturing_factory({})(cfg, goal, **overrides)
+        pipeline.summary.return_value = summary
+        return pipeline
 
-
-def test_missing_session_advice():
-    from crawlme.cli.report import format_summary
-
-    out = format_summary({"state": "COMPLETED", "reason": "LOGIN_REQUIRED"})
-    assert "crawl session" in out
+    with (
+        patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", "--session", *paths]),
+        patch("crawlme.cli.run.create_crawl", side_effect=capture),
+        pytest.raises(SystemExit) as error,
+    ):
+        main()
+    assert error.value.code == 1
+    assert "secret" not in json.dumps(summary)
+    out = capsys.readouterr().out
+    assert expected in out
+    assert "secret" not in out
+    if "--force" in expected:
+        assert f"crawl session '{paths[1]}' {expected}" in out
+        assert paths[0] not in out
+    else:
+        assert "--force" not in out
+        if len(paths) > 1:
+            assert all(path in out for path in paths)
 
 
 def test_unjudged_page_count():
@@ -817,7 +891,9 @@ def no_cli_monitor(monkeypatch):
     "seeds, conflict",
     [(None, False), ("https://www.reddit.com/r/toronto/", False), ("https://example.com/", True)],
 )
-def test_platform_expansion_flags(seeds, conflict):
+def test_platform_expansion_flags(seeds, conflict, monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "")
+    monkeypatch.setenv("LLM_BASE_URL", "")
     captured: dict = {}
     argv = ["crawl", "run", "test", "--platform", "reddit"]
     if seeds:
@@ -853,9 +929,9 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
     cfg = captured["cfg"]
     assert cfg.browser_storage_state == paths
     restored = Settings.model_validate(cfg.model_dump())
-    from crawlme.sessions import load_sessions
+    from crawlme.browser import BrowserSession
 
-    state = load_sessions(restored.browser_storage_state)
+    state = BrowserSession.load(restored.browser_storage_state).storage_state
     assert _build_fetcher(restored, storage_state=state)._browser._storage_state is state
     search = _build_seed_expander(restored, storage_state=state)._search
     assert search._missing_session is None

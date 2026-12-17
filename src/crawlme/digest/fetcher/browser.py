@@ -11,6 +11,7 @@ import time
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
+from crawlme.browser import Browser
 from crawlme.digest.fetcher.base import DEFAULT_UA, Fetcher, FetchError
 from crawlme.digest.models import FetchResult, Payload
 from crawlme.errors import Kind, Scope
@@ -18,7 +19,7 @@ from crawlme.pioneer import FrontierItem
 from crawlme.urls import URL
 
 if TYPE_CHECKING:
-    from playwright.async_api import Browser, BrowserContext, Playwright
+    from playwright.async_api import BrowserContext
 
 # What "loaded" means.  networkidle waits for the XHR that a
 # JS-built timeline needs; load would return an empty shell.
@@ -66,9 +67,7 @@ class PlaywrightFetcher(Fetcher):
         self._max_payload_bytes = max_payload_bytes
         # Zero scrolls limits the fetch to the initial page load.
         self._scrolls = scrolls
-        self._pw: Playwright | None = None
         self._browser: Browser | None = None
-        self._context: BrowserContext | None = None
         # Held only while starting up, so a burst of first fetches
         # produces one browser rather than one each.
         self._start_lock = asyncio.Lock()
@@ -78,13 +77,18 @@ class PlaywrightFetcher(Fetcher):
     async def _ensure_context(self) -> BrowserContext:
         """Serialize lazy startup so concurrent first fetches cannot leak duplicate browsers."""
         async with self._start_lock:
-            if self._context is not None:
-                return self._context
-            return await self._start_context()
+            if self._browser is None:
+                self._browser = await self._start_browser()
+            return self._browser.context
 
-    async def _start_context(self) -> BrowserContext:
+    async def _start_browser(self) -> Browser:
         try:
-            from playwright.async_api import async_playwright
+            browser = await Browser.launch(
+                headless=self._headless,
+                storage_state=self._storage_state,
+                user_agent=random.choice(self._uas),  # noqa: S311
+                timeout_ms=self._timeout_ms,
+            )
         except ImportError as e:  # pragma: no cover - depends on install
             raise FetchError(
                 _INSTALL_HINT,
@@ -94,35 +98,17 @@ class PlaywrightFetcher(Fetcher):
                 details={"module": "playwright"},
             ) from e
 
-        self._pw = await async_playwright().start()
-        self._browser = await self._pw.chromium.launch(headless=self._headless)
-        options: dict[str, Any] = {"user_agent": random.choice(self._uas)}  # noqa: S311
-        if self._storage_state:
-            options["storage_state"] = self._storage_state
-        self._context = await self._browser.new_context(**options)
-        self._context.set_default_timeout(self._timeout_ms)
         logger.info(
             "browser ready%s",
             " with your session" if self._storage_state else ", not signed in",
         )
-        return self._context
+        return browser
 
     async def aclose(self) -> None:
-        """Close the browser context, browser and Playwright driver."""
-        for closer in (self._context, self._browser):
-            if closer is not None:
-                try:
-                    await closer.close()
-                except Exception:
-                    logger.warning("browser.close_failed", exc_info=True)
-        if self._pw is not None:
-            try:
-                await self._pw.stop()
-            except Exception:
-                logger.warning("browser.stop_failed", exc_info=True)
-        self._context = None
-        self._browser = None
-        self._pw = None
+        async with self._start_lock:
+            if self._browser is not None:
+                await self._browser.close()
+                self._browser = None
 
     # fetch ------------------------------------------------------------
 

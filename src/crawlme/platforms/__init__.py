@@ -3,7 +3,7 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-from .meta import SOURCES, requires_session, session_command, session_path
+from .meta import SOURCES, SessionRequirement, requires_session, resolve_sessions, session_command, session_path
 
 if TYPE_CHECKING:
     from .base import FeedAdapter, SearchAdapter
@@ -20,7 +20,9 @@ __all__ = [
     "FeedItem",
     "Listing",
     "PageProblem",
+    "SessionRequirement",
     "requires_session",
+    "resolve_sessions",
     "session_command",
     "session_path",
 ]

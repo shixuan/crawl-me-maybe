@@ -4,15 +4,14 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import contextlib
 import json
 import select
 import sys
 import time
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import urlsplit
 
+from crawlme.browser import Browser, BrowserSession
 from crawlme.errors import Error, Kind
 from crawlme.platforms import FEEDS, SOURCES
 
@@ -83,8 +82,9 @@ async def _read_state(context: Any) -> dict[str, Any] | None:
 
 async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = None) -> dict[str, Any]:
     """Open the platform homepage and collect state when the manual login wait ends."""
+    url = _login_url(feed)
     try:
-        from playwright.async_api import async_playwright
+        browser = await Browser.connect(cdp_url) if cdp_url else await Browser.launch(headless=False)
     except ImportError as e:  # pragma: no cover - depends on the install
         raise SessionError(
             "playwright is not installed: pip install playwright && playwright install chromium",
@@ -92,21 +92,22 @@ async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = N
             kind=Kind.NOT_FOUND,
         ) from e
 
-    url = _login_url(feed)
-    async with async_playwright() as pw:
+    except Exception as e:
         if cdp_url:
-            try:
-                browser = await pw.chromium.connect_over_cdp(cdp_url, timeout=30_000)
-            except Exception as e:
-                raise SessionError(
-                    "could not connect to the browser; start Chrome or Edge with "
-                    "--remote-debugging-port and a separate --user-data-dir",
-                    code="browser_unavailable",
-                    kind=Kind.UNAVAILABLE,
-                ) from e
-            if not browser.contexts:
-                raise SessionError("the connected browser has no context", code="browser_unavailable")
-            context = browser.contexts[0]
+            message = (
+                f"could not connect to the browser ({e}); start Chrome or Edge with "
+                "--remote-debugging-port and a separate --user-data-dir"
+            )
+        else:
+            message = (
+                f"could not open a browser window ({e}).\n"
+                "A visible browser needs a desktop: on WSL that means WSLg, over SSH an X display."
+            )
+        raise SessionError(message, code="browser_unavailable", kind=Kind.UNAVAILABLE) from e
+
+    try:
+        context = browser.context
+        if cdp_url:
             page = next((p for p in context.pages if FEEDS[feed].claims_url(p.url)), None)
             if page is None:
                 page = await context.new_page()
@@ -115,16 +116,6 @@ async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = N
             print("Log in in that browser, then press Enter here to save the session.")
             print("The browser and its tabs will remain open.\n")
         else:
-            try:
-                browser = await pw.chromium.launch(headless=False)
-            except Exception as e:  # pragma: no cover - depends on the desktop
-                raise SessionError(
-                    f"could not open a browser window ({e}).\n"
-                    "A visible browser needs a desktop: on WSL that means WSLg, over SSH an X display.",
-                    code="browser_unavailable",
-                    kind=Kind.UNAVAILABLE,
-                ) from e
-            context = await browser.new_context()
             page = await context.new_page()
             await page.goto(url)
             print(f"\nA browser window is open at {url}")
@@ -137,39 +128,25 @@ async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = N
             # Try to preserve any session established before the interruption.
             print("\ninterrupted; keeping the session the login produced", file=sys.stderr)
             came = True
-        try:
-            if not came:
-                raise SessionError(
-                    f"nobody finished logging in within {timeout_sec}s, so nothing was saved",
-                    code="login_timeout",
-                    kind=Kind.TIMEOUT,
-                )
-            state = await _read_state(context)
-            if state is None:
-                raise SessionError(
-                    "the browser was closed before its session could be read.\n"
-                    "  Press Enter here while the browser is still open:\n"
-                    "  a session lives in the browser and goes with it.",
-                    code="session_unreadable",
-                    kind=Kind.UNAVAILABLE,
-                )
-        finally:
-            if not cdp_url:
-                with contextlib.suppress(Exception):
-                    await context.close()
-                with contextlib.suppress(Exception):
-                    await browser.close()
+        if not came:
+            raise SessionError(
+                f"nobody finished logging in within {timeout_sec}s, so nothing was saved",
+                code="login_timeout",
+                kind=Kind.TIMEOUT,
+            )
+        state = await _read_state(context)
+        if state is None:
+            raise SessionError(
+                "the browser was closed before its session could be read.\n"
+                "  Press Enter here while the browser is still open:\n"
+                "  a session lives in the browser and goes with it.",
+                code="session_unreadable",
+                kind=Kind.UNAVAILABLE,
+            )
+    finally:
+        await browser.close()
     if cdp_url:
-        domain = FEEDS[feed].DOMAIN
-
-        def belongs(host: str) -> bool:
-            host = host.lstrip(".").lower()
-            return host == domain or host.endswith("." + domain)
-
-        state = {
-            "cookies": [c for c in state.get("cookies", []) if belongs(c.get("domain", ""))],
-            "origins": [o for o in state.get("origins", []) if belongs(urlsplit(o["origin"]).hostname or "")],
-        }
+        state = BrowserSession(state).filter_by_domain((FEEDS[feed].DOMAIN,)).storage_state
     return state
 
 

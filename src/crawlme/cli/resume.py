@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+from crawlme.browser import BrowserSession
 from crawlme.checkpoint import VERSION
 from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
@@ -13,6 +14,7 @@ from crawlme.goals import Goal
 from crawlme.logging import setup_logging
 from crawlme.persist import Lock, Storage
 from crawlme.persist.read import find_run_dir
+from crawlme.platforms import FEEDS
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
@@ -54,9 +56,13 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         if (payload["ranking"] or payload["analysis"]) and not (cfg.llm_api_key or cfg.llm_base_url):
             raise ValueError("configure LLM credentials before resuming this run")
         cfg.analysis_enabled = payload["analysis"]
+        if args.session is not None:
+            cfg.browser_storage_state = args.session
+        session, _ = BrowserSession.prepare(cfg.browser_storage_state, requirements={})
         pipeline = create_crawl(
             cfg,
             goal=goal,
+            session=session,
             ranking_enabled=payload["ranking"],
             storage=storage,
             dedup_enabled=payload["dedup"],
@@ -64,7 +70,10 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         engine = create_engine(pipeline, monitor=create_monitor(pipeline), checkpoint=pipeline.save_checkpoint)
         print(f"resuming: {task.task_id} ({run_dir})")
         await engine.run(CrawlInput(goal, task, checkpoint=payload, lock=lock))
-        return make_report({**pipeline.summary(), "session": cfg.browser_storage_state})
+        summary = pipeline.summary()
+        if adapter := FEEDS.get(summary.get("refused_platform", "")):
+            summary["session_files"], summary["shared_session"] = session.files_for_domain(adapter.DOMAIN)
+        return make_report(summary)
     finally:
         try:
             if pipeline is None:

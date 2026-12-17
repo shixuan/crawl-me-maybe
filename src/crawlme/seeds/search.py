@@ -6,12 +6,12 @@ import asyncio
 import json
 import logging
 import shlex
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from typing import TYPE_CHECKING
 
 from crawlme import prompts
 from crawlme.llm import Client, RemoteError
-from crawlme.platforms import session_command, session_path
+from crawlme.platforms import requires_session, session_command, session_path
 
 if TYPE_CHECKING:
     from crawlme.digest.fetcher.base import Fetcher
@@ -20,6 +20,15 @@ if TYPE_CHECKING:
     from crawlme.platforms.base import SearchAdapter
 
 logger = logging.getLogger(__name__)
+
+
+def select_search_adapters(
+    adapters: Iterable[SearchAdapter], seeds: list[str], platforms: Sequence[str]
+) -> list[SearchAdapter]:
+    """Declared seeds take precedence over configured search platforms."""
+    if seeds:
+        return [a for a in adapters if any(a.claims_url(seed) for seed in seeds)]
+    return [a for a in adapters if a.PLATFORM in platforms]
 
 
 class SeedSearch:
@@ -147,15 +156,11 @@ class SeedSearch:
         return out
 
     def _select_adapters(self, seeds: list[str]) -> list[SearchAdapter]:
-        adapters = [
-            a
-            for a in self._adapters
-            if (any(a.claims_url(seed) for seed in seeds) if seeds else a.PLATFORM in self._platforms)
-        ]
+        adapters = select_search_adapters(self._adapters, seeds, self._platforms)
         if self._missing_session is not None:
             available = []
             for adapter in adapters:
-                if not adapter.NEEDS_SESSION:
+                if not requires_session(adapter.PLATFORM, "search"):
                     available.append(adapter)
                     continue
                 path = self._missing_session or session_path(adapter.PLATFORM)

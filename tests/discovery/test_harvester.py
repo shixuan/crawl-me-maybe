@@ -119,6 +119,7 @@ def test_block_refuses(tmp_path: Path) -> None:
         page = _page(tmp_path, html, "https://www.instagram.com/someone/")
         out = Harvester(Canonicalizer(), [instagram]).harvest(page, depth=0)
         assert out.problem is expected
+        assert out.platform == instagram.PLATFORM
         assert out.problem.refuses_the_run
 
 
