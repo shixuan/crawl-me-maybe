@@ -1,5 +1,14 @@
 /* Keep selects as the value source while rendering their choices as buttons. */
-for (const select of document.querySelectorAll("select.select")) {
+export function bindSelects() {
+  const dropdowns = Array.from(document.querySelectorAll("select.select"), enhance);
+  document.addEventListener("click", event => {
+    for (const { wrap, close } of dropdowns) {
+      if (!wrap.contains(event.target)) close();
+    }
+  });
+}
+
+function enhance(select) {
   const wrap = document.createElement("div");
   wrap.className = "dropdown";
   wrap.id = `${select.id}-dropdown`;
@@ -41,7 +50,6 @@ for (const select of document.querySelectorAll("select.select")) {
       button.onclick = () => {
         select.value = option.value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
-        sync();
         trigger.focus();
       };
       menu.append(button);
@@ -79,10 +87,8 @@ for (const select of document.querySelectorAll("select.select")) {
   wrap.addEventListener("focusout", event => {
     if (!wrap.contains(event.relatedTarget)) close();
   });
-  document.addEventListener("click", event => {
-    if (!wrap.contains(event.target)) close();
-  });
   select.addEventListener("change", sync);
   new MutationObserver(sync).observe(select, { childList: true, subtree: true, attributes: true });
   sync();
+  return { wrap, close };
 }

@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import sqlite3
-import sys
 from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
-
-import serve
+from dashboard import reader
 
 WITH_DATES = "starts_on TEXT DEFAULT '', ends_on TEXT DEFAULT '',"
 
@@ -49,14 +46,14 @@ def _run_db(root: Path, *, dates: bool) -> Path:
 def test_a_run_reads_whether_or_not_it_stored_dates(tmp_path: Path, dates: bool) -> None:
     """A run from before the dates were stored must still open."""
     _run_db(tmp_path, dates=dates)
-    rows = serve._results(tmp_path, "20260101_000000")["rows"]
+    rows = reader.read_run(tmp_path, "20260101_000000")["rows"]
     assert len(rows) == 1
     assert rows[0]["when"] == ("open" if dates else "undated")
 
 
 def test_an_end_alone_is_carried_as_running(tmp_path: Path) -> None:
     _run_db(tmp_path, dates=True)
-    row = serve._results(tmp_path, "20260101_000000")["rows"][0]
+    row = reader.read_run(tmp_path, "20260101_000000")["rows"][0]
     assert row["starts_on"] == ""
     assert row["ends_on"] == "2099-01-01"
     assert row["when"] == "open"
@@ -65,7 +62,7 @@ def test_an_end_alone_is_carried_as_running(tmp_path: Path) -> None:
 def test_the_verdicts_come_out_in_declared_order(tmp_path: Path) -> None:
     """Relevant leads whatever the counts are, as it does in the report."""
     _run_db(tmp_path, dates=True)
-    order = serve._results(tmp_path, "20260101_000000")["classifications"]
+    order = reader.read_run(tmp_path, "20260101_000000")["classifications"]
     assert order.index("RELEVANT") < order.index("IRRELEVANT")
 
 
@@ -78,7 +75,7 @@ def test_replay_replaces_display(tmp_path, same_time):
             "'new dates', '[]', '{}', 'm', ?)",
             ("2026-01-01" if same_time else "2026-01-02",),
         )
-    rows = serve._results(tmp_path, "20260101_000000")["rows"]
+    rows = reader.read_run(tmp_path, "20260101_000000")["rows"]
     assert len(rows) == 1
     assert rows[0]["when"] == "over"
     assert rows[0]["summary"] == "new dates"

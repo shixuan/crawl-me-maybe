@@ -1,6 +1,11 @@
 import { newSourceUrls, sourceUrls } from "./results.js";
+import { fetchRun } from "./api.js";
+import { escape, when } from "./format.js";
 
-export function createComparison({ state, api, render, when, escape }) {
+export function createComparison(onChange) {
+  let candidates = [];
+  let rows = [];
+  let baselineUrls = null;
   const $ = sel => document.querySelector(sel);
   let comparisonRequest = null;
   let baseline = "";
@@ -9,8 +14,7 @@ export function createComparison({ state, api, render, when, escape }) {
     comparisonRequest?.abort();
     comparisonRequest = null;
     baseline = "";
-    state.baselineUrls = null;
-    state.newOnly = false;
+    baselineUrls = null;
     $("#new-only").checked = false;
     $("#new-only").disabled = true;
     $("#source-count").textContent = "";
@@ -18,33 +22,36 @@ export function createComparison({ state, api, render, when, escape }) {
   }
 
   async function compareWith(run) {
+    const hadBaseline = baselineUrls !== null;
     resetComparison();
-    render();
+    if (hadBaseline) onChange({ baselineUrls: null, newOnly: false });
     baseline = run;
-    $("#baseline-name").textContent = state.runs.find(r => r.run === run)?.task_id || run;
+    $("#baseline-name").textContent = candidates.find(r => r.run === run)?.task_id || run;
     if (!run) return;
     const request = new AbortController();
     comparisonRequest = request;
     $("#source-count").textContent = "Comparing…";
+    let data;
     try {
-      const data = await api(`/api/run/${encodeURIComponent(run)}`, request.signal);
-      if (comparisonRequest !== request) return;
-      state.baselineUrls = new Set(data.rows.flatMap(sourceUrls));
-      const urls = newSourceUrls(state.rows, state.baselineUrls);
-      $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
-      $("#new-only").disabled = false;
-      $("#new-only").checked = state.newOnly = true;
-      render();
+      data = await fetchRun(run, null, request.signal);
     } catch (e) {
       if (comparisonRequest === request) $("#source-count").textContent = `Could not compare: ${e.message}`;
+      return;
     }
+    if (comparisonRequest !== request) return;
+    baselineUrls = new Set(data.rows.flatMap(sourceUrls));
+    const urls = newSourceUrls(rows, baselineUrls);
+    $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
+    $("#new-only").disabled = false;
+    $("#new-only").checked = true;
+    onChange({ baselineUrls, newOnly: true });
   }
 
   function openComparison() {
     const dialog = $("#compare-dialog");
     const list = $("#baseline-list");
     list.replaceChildren();
-    for (const r of state.runs.filter(candidate => candidate.run !== state.run)) {
+    for (const r of candidates) {
       const row = document.createElement("div");
       row.className = "baseline-row";
       const select = document.createElement("button");
@@ -88,10 +95,16 @@ export function createComparison({ state, api, render, when, escape }) {
     $("#choose-baseline").onclick = openComparison;
     $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
     $("#new-only").onchange = e => {
-      state.newOnly = e.target.checked;
-      render();
+      onChange({ baselineUrls, newOnly: e.target.checked });
     };
   }
 
-  return { reset: resetComparison, bind };
+  function setRun(runs, current, results) {
+    rows = results;
+    candidates = runs.filter(r => r.run !== current);
+    $("#comparison").hidden = !candidates.length;
+  }
+
+  bind();
+  return { setRun, reset: resetComparison };
 }

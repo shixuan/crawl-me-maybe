@@ -21,6 +21,7 @@ from crawlme.persist import Storage, read_results
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
 from crawlme.urls import URL
+from dashboard import reader
 
 
 def page(text):
@@ -145,11 +146,7 @@ async def test_item_time_correction():
 
 
 async def test_items_replay_and_groups(tmp_path, capsys):
-    import sys
     from pathlib import Path
-
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "dashboard"))
-    import serve
 
     storage = Storage.create(tmp_path)
     await storage.start()
@@ -172,7 +169,7 @@ async def test_items_replay_and_groups(tmp_path, capsys):
         assert report["groups"] == 2
         stored = read_results(Path(storage.db_path))
         assert len(stored.analyses) == 1 and len(stored.items) == 2
-        shown = serve._results(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
+        shown = reader.read_run(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
         assert len(shown["rows"]) == 2 and len(shown["groups"]) == 2
         other = Page(
             url=URL(raw="https://example.com/aster", canonical="https://example.com/aster", url_key="aster"),
@@ -199,7 +196,7 @@ async def test_items_replay_and_groups(tmp_path, capsys):
             DedupPipeline(Grouper(client, max_chars=10000), storage=storage, model="test", error_handler=ErrorHandler())
         ).run(goal)
         assert report == {"status": "complete", "sources": 2, "items": 3, "groups": 2}
-        shown = serve._results(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
+        shown = reader.read_run(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
         assert len(shown["rows"]) == 3 and len(shown["groups"]) == 2
         replacement = AnalysisResult(
             page_id=source.page_id, url_key=source.url_key, goal_id=goal.goal_id, classification="IRRELEVANT", items=[]
@@ -215,7 +212,7 @@ async def test_items_replay_and_groups(tmp_path, capsys):
     assert len(rejected) == 1
     assert rejected[0]["analysis_id"] == replacement.analysis_id
     assert len(stored.analyses) == 2
-    shown = serve._results(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
+    shown = reader.read_run(tmp_path, Path(storage.db_path).parent.parent.name, goal.goal_id)
     assert shown["groups"] == []
     assert sorted(row["classification"] for row in shown["rows"]) == ["IRRELEVANT", "RELEVANT"]
 

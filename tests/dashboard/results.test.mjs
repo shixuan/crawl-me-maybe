@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as results from '../../dashboard/js/results.js';
+import * as results from '../../dashboard/static/js/results.js';
 
 function resultState() {
   return {rows: [], groups: [], classes: new Set(), whens: new Set(), query: '', sort: 'published'};
@@ -28,15 +28,15 @@ test('upcoming remains distinct and during only limits future starts', () => {
     {analysis_id: 'future', when: 'later', starts_on: '2099-01-01', classification: 'RELEVANT'},
     {analysis_id: 'unknown', when: 'undated', classification: 'RELEVANT'},
   ];
-  assert.equal(results.visible(state).length, 1);
+  assert.equal(results.buildResults(state).rows.length, 1);
   state.during = '';
   state.whens.add('open');
-  assert.equal(results.visible(state).length, 0);
+  assert.equal(results.buildResults(state).rows.length, 0);
   state.whens.clear();
   state.whens.add('later');
-  assert.equal(results.visible(state)[0].analysis_id, 'future');
+  assert.equal(results.buildResults(state).rows[0].analysis_id, 'future');
   state.timeEnabled = false;
-  assert.equal(results.visible(state).length, 2);
+  assert.equal(results.buildResults(state).rows.length, 2);
 });
 
 test('publication order ignores relevance scores', () => {
@@ -46,13 +46,13 @@ test('publication order ignores relevance scores', () => {
     {item_id: 'undated', published_at: '', relevance: 1.0},
     {item_id: 'new', published_at: '2026-10-17T12:00:00Z', relevance: 0.2},
   ];
-  assert.deepEqual(Array.from(results.visible(state), r => r.item_id), ['new', 'old', 'undated']);
+  assert.deepEqual(Array.from(results.buildResults(state).rows, r => r.item_id), ['new', 'old', 'undated']);
 });
 
 test('unknown dates prevent a group from being classified as over', () => {
-  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'undated'}]}, ''), 'undated');
-  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'over'}]}, ''), 'over');
-  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'later', starts_on: '2099-01-01'}]}, '2026-01-01'), 'later');
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'undated'}]}), 'undated');
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'over'}]}), 'over');
+  assert.equal(results.whenOf({members: [{when: 'over'}, {when: 'later', starts_on: '2099-01-01'}]}), 'later');
 });
 
 test('new sources use attributed URLs, fall back to page URLs and keep repeated results', () => {
@@ -66,7 +66,7 @@ test('new sources use attributed URLs, fall back to page URLs and keep repeated 
   state.groups = [{members: ['old', 'one'], overview: 'mixed'}];
   state.baselineUrls = new Set(['A', 'B']);
   state.newOnly = true;
-  assert.deepEqual(Array.from(results.visible(state), row => row.item_id), ['one', 'two']);
+  assert.deepEqual(Array.from(results.buildResults(state).rows, row => row.item_id), ['one', 'two']);
 });
 
 test('source comparison counts distinct new URLs across results', () => {
@@ -88,4 +88,14 @@ test('group titles follow the headline and break ties in source order', () => {
   assert.equal(results.groupedRows(state)[0].title, 'First page');
   state.headline = results.TITLE_KEY;
   assert.equal(results.groupedRows(state)[0].title, 'Workshop');
+});
+
+test('changing goals discards missing field filters', () => {
+  const previous = {hasField: 'name', query: 'coffee', sort: 'title'};
+  const state = results.resultState({rows: [], fields: ['city']}, previous);
+  assert.equal(state.hasField, '');
+  assert.equal(state.query, 'coffee');
+  assert.equal(state.sort, 'title');
+  assert.equal(results.resultState({rows: [], fields: ['name']}, previous).hasField, 'name');
+  assert.equal(results.resultState({rows: [], fields: []}, {hasField: results.ANY_FIELD}).hasField, '');
 });

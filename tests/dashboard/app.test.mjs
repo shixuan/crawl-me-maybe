@@ -38,7 +38,7 @@ async function page(t, current) {
     if (path === '/api/run/current') return response(current);
     return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
   });
-  await import('../../dashboard/js/app.js?test=' + ++instance);
+  await import('../../dashboard/static/js/app.js?test=' + ++instance);
   await boot();
   const choose = index => {
     get('#choose-baseline').onclick();
@@ -136,4 +136,19 @@ test('timeout during response body read shows the error and clears the timer', a
   await loading;
   assert.match(get('#cards').innerHTML, /timed out/);
   assert.ok(cleared);
+});
+
+test('changing runs clears unavailable fields and stale comparisons', async t => {
+  const {get, choose, requests} = await page(t, data([row('A')], {fields: ['merchant']}));
+  get('#has-field').onchange({target: {value: 'merchant'}});
+  const comparing = choose(0);
+  const loading = get('#runs').children[2].children[0].onclick();
+  assert.ok(requests[0].signal.aborted);
+  requests[1].resolve(data([row('B')]));
+  await loading;
+  requests[0].resolve(data([row('B')]));
+  await comparing;
+  assert.equal(get('#baseline-name').textContent, '');
+  assert.equal(get('#new-only').disabled, true);
+  assert.match(get('#cards').children[0].innerHTML, /href="B"/);
 });

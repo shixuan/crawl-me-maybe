@@ -123,7 +123,9 @@ saved page inputs. Dashed arrows show delayed work or candidates for a later pas
 | `persist/queries.py` | Share result queries and dedup input mapping across readers |
 | `scheduler/workers/persist.py` | Coordinate page file writes and database queuing through Storage |
 | `util/dates.py` | Parse event dates and assign result groups |
-| `dashboard/` | Local HTTP server and browser UI for stored results |
+| `dashboard/serve.py` | Loopback HTTP server, API routes and static file delivery |
+| `dashboard/reader.py` | Read-only run queries, snapshot validation and JSON response fields |
+| `dashboard/static/` | Browser entry point, JavaScript modules and styles |
 
 Workers are concrete classes with different input and output types, not interchangeable
 pipeline steps. They do not receive the engine. Analysis and ranking workers update
@@ -674,3 +676,22 @@ After editing analyzer instructions, use `--force` to reanalyze existing results
 After changing extraction, use `--reextract` to apply it to the saved corpus.
 Storage includes a targeted migration for `time_policy`, but no general migration
 scheme that guarantees compatibility across versions.
+
+## Dashboard
+
+Run `python dashboard/serve.py` from the checkout. The server exposes only
+`dashboard/static/` as files. The browser loads native ES modules without a build step.
+`reader.py` reads each selected goal and its dedup snapshot in a single SQLite
+transaction. The API paths and response fields are independent of the static file layout.
+
+- `js/app.js` owns the selected run, cancels superseded requests and applies filter changes.
+- `js/api.js` owns the HTTP paths, timeout and response handling.
+- `js/results.js` derives groups, filter counts, visible rows and totals without accessing the DOM.
+- `js/runs.js`, `js/filters.js` and `js/cards.js` render the run picker, filters and result cards.
+  The picker and filters report changes to the entry point.
+- `js/comparison.js` owns baseline requests and the comparison dialog. It publishes the
+  baseline URLs and the new-only setting to the same update function as the filters.
+- `js/select.js` enhances native selects. `js/format.js` handles shared text and date formatting.
+
+Load `css/base.css` first for theme values and layout, then the component styles.
+`css/mobile.css` comes last so narrow screens can override component defaults.

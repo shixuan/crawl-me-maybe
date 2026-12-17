@@ -1,0 +1,52 @@
+@media (max-width: 940px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .rail { position: static; }
+  .rail .rail-card { display: none; }
+  .current-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+  #run-summary { font: 700 14px/1.5 var(--rounded); }
+  .field { min-height: 40px; }
+  .field input { width: 19px; height: 19px; }
+
+  /* Let the platform handle long option lists and the on-screen keyboard. */
+  .dropdown { display: none; }
+  select.select:not([hidden]) { display: block; }
+  .meta-row .field { flex-direction: column; align-items: stretch; gap: 4px; }
+
+  .search, select.select { font-size: 16px; min-width: 0; }
+  .source-evidence > summary { min-height: 44px; }
+  .result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .result-title { min-width: 0; }
+  .result-title:has(~ .when-tag) { grid-row: span 2; }
+  .class-tag, .when-tag, .when-range { justify-self: end; }
+}
+
+@media (max-width: 640px) {
+  body { padding: 0 12px 36px; }
+  .masthead { container-type: inline-size; padding: 18px 4px 14px; }
+  .tagline { display: none; }
+  .wordmark {
+    font-size: calc(100cqw / var(--title-width-em, 9));
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .card, .result { padding: 14px; }
+  .goal-prompt { max-height: 8em; overflow-y: auto; }
+  .filter-row { gap: 8px; }
+  #toggle-filters { display: block; }
+  .filters:has(#toggle-filters[aria-expanded="false"]) :is(#comparison, #chips, #when-chips, .meta-row > :not(.tally)) {
+    display: none;
+  }
+  .filter-row.meta-row { grid-template-columns: minmax(0, 1fr); }
+  .meta-row .field:not([hidden]) {
+    display: grid;
+    grid-template-columns: 5em minmax(0, 1fr);
+    align-items: center;
+  }
+  #baseline-name:empty { display: none; }
+  #comparison .field { margin-left: auto; }
+  .result-head, .result-sub { gap: 6px 8px; }
+  .when-range { max-width: 9em; white-space: normal; text-align: right; }
+  .fields { grid-template-columns: minmax(0, 1fr); }
+  .result-ended::before { font-size: 8vw; }
+  dialog { padding: 14px; }
+}

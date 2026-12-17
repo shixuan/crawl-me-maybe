@@ -7,7 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/runs.css">
+<link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
 
@@ -37,7 +41,7 @@
   </aside>
 
   <section class="results">
-    <div class="card filters">
+    <div class="card filters" hidden>
       <div id="goal-block" class="goal-block" hidden>
         <span class="goal-label">your prompt</span>
         <p id="goal-prompt" class="goal-prompt"></p>
@@ -89,7 +93,7 @@
             <option value="ends">when it ends</option>
           </select>
         </label>
-        <select id="goal" class="select" hidden></select>
+        <select id="goal" aria-label="goal" class="select" hidden></select>
       </div>
     </div>
 

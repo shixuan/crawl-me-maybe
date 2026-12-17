@@ -257,6 +257,16 @@ def test_full_run(completed_run):
     assert any(set(g["members"]) == {rows["/a"]["item_id"], rows["/b"]["item_id"]} for g in data["groups"])
 
 
+def test_dashboard_assets(completed_run):
+    url, _ = completed_run
+    with httpx.Client(base_url=url, trust_env=False) as client:
+        assert 'src="js/app.js"' in client.get("/").text
+        assert client.get("/js/app.js").status_code == 200
+        assert client.get("/css/base.css").status_code == 200
+        assert client.get("/serve.py").status_code == 404
+        assert client.get("/reader.py").status_code == 404
+
+
 @pytest.mark.browser
 def test_dashboard_results(completed_run):
     pytest.importorskip("playwright")
