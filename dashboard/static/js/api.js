@@ -31,3 +31,8 @@ export function fetchRun(run, goalId, signal) {
   const base = `/api/run/${encodeURIComponent(run)}`;
   return api(goalId ? `${base}/${encodeURIComponent(goalId)}` : base, signal);
 }
+
+export async function fetchVersion() {
+  const { version } = await api("/api/version");
+  return version;
+}

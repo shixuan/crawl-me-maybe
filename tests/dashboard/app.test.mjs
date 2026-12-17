@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { initDashboard } from '../../dashboard/static/js/dashboard.js';
 
 class Element {
   children = [];
@@ -16,7 +17,6 @@ class Element {
 
 const row = (url, fields = {}) => ({url, item_id: url, classification: 'RELEVANT', ...fields});
 const data = (rows, fields = {}) => ({rows, fields: [], goals: [], goal_id: 'g', ...fields});
-let instance = 0;
 
 async function page(t, current) {
   const elements = new Map();
@@ -24,10 +24,9 @@ async function page(t, current) {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  let boot;
   globalThis.document = {
     querySelector: get, querySelectorAll: () => [], createElement: () => new Element(),
-    addEventListener: (_, listener) => { boot = listener; },
+    addEventListener() {},
   };
   t.after(() => { delete globalThis.document; });
   const requests = [];
@@ -38,8 +37,7 @@ async function page(t, current) {
     if (path === '/api/run/current') return response(current);
     return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
   });
-  await import('../../dashboard/static/js/app.js?test=' + ++instance);
-  await boot();
+  await initDashboard();
   const choose = index => {
     get('#choose-baseline').onclick();
     return get('#baseline-list').children[index].children[0].onclick();

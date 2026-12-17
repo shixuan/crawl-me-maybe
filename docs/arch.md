@@ -709,7 +709,11 @@ Run `python dashboard/serve.py` from the checkout. The server exposes only
 `reader.py` reads each selected goal and its dedup snapshot in a single SQLite
 transaction. The API paths and response fields are independent of the static file layout.
 
-- `js/app.js` owns the selected run, cancels superseded requests and applies filter changes.
+- `js/app.js` registers page initializers with `js/navigation.js`. The drawer links use
+  hash routes such as `#/dashboard` and `#/settings/model`. Each route matches a
+  `data-page` value in `index.html`. Navigation initializes each page on its first
+  visit, keeps its DOM mounted and restores its scroll position on return.
+- `js/dashboard.js` owns the selected run, cancels superseded requests and applies filter changes.
 - `js/api.js` owns the HTTP paths, timeout and response handling.
 - `js/results.js` derives groups, filter counts, visible rows and totals without accessing the DOM.
 - `js/runs.js`, `js/filters.js` and `js/cards.js` render the run picker, filters and result cards.

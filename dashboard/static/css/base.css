@@ -99,3 +99,19 @@ body {
   text-align: center;
   padding: 44px 0;
 }
+
+dialog {
+  width: min(28rem, 90vw);
+  max-height: 80vh;
+  height: min(28rem, 80vh);
+  padding: 18px;
+  border: 0;
+  border-radius: var(--round);
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: var(--shadow-hover);
+}
+dialog::backdrop { background: rgb(0 0 0 / 32%); }
+dialog header { display: flex; align-items: center; gap: 8px; }
+dialog header { justify-content: space-between; margin-bottom: 10px; }
+dialog .card-title { margin: 0; }

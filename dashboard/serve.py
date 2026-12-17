@@ -11,6 +11,7 @@ import sqlite3
 import sys
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -37,7 +38,13 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_GET()
             return
         try:
-            if path == "/api/runs":
+            if path == "/api/version":
+                try:
+                    installed = version("crawl-me-maybe")
+                except PackageNotFoundError:
+                    installed = None
+                self._json({"version": installed})
+            elif path == "/api/runs":
                 self._json({"runs": reader.list_runs(self.results_dir)})
             elif path.startswith("/api/run/"):
                 parts = path.removeprefix("/api/run/").split("/")

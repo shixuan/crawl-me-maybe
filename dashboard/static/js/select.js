@@ -1,6 +1,6 @@
 /* Keep selects as the value source while rendering their choices as buttons. */
 export function bindSelects() {
-  const dropdowns = Array.from(document.querySelectorAll("select.select"), enhance);
+  const dropdowns = Array.from(document.querySelectorAll(".filters select.select"), enhance);
   document.addEventListener("click", event => {
     for (const { wrap, close } of dropdowns) {
       if (!wrap.contains(event.target)) close();
