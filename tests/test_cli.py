@@ -257,7 +257,7 @@ def test_summary_in_log(tmp_path, capsys, log_format, log_level):
             budget = TokenBudget(limit=100)
             budget.record(12, 8, stage="dedup")
             report = make_report({**scheduler.pipeline.summary(), "state": "COMPLETED", "usage": budget.dump()})
-            with patch("crawlme.cli.cmd_run", AsyncMock(return_value=report)):
+            with patch("crawlme.cli.run.cmd_run", AsyncMock(return_value=report)):
                 asyncio.run(_dispatch(argparse.Namespace(command="run")))
             captured = capsys.readouterr()
             saved = path.read_text()
@@ -809,7 +809,7 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     async def close_clients():
         order.append("clients closed")
 
-    monkeypatch.setattr("crawlme.cli.close_litellm_clients", close_clients)
+    monkeypatch.setattr("crawlme.llm.close_litellm_clients", close_clients)
     monkeypatch.setattr(logging.getLogger(), "level", logging.INFO)
     pipeline = Crawl()
     engine = create_engine(pipeline)
@@ -829,8 +829,8 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     def write(text):
         assert order == ["pipeline closed", "clients closed"]
 
-    monkeypatch.setattr(f"crawlme.cli.cmd_{command}", cmd)
-    monkeypatch.setattr("crawlme.cli.write_report", write)
+    monkeypatch.setattr(f"crawlme.cli.{command}.cmd_{command}", cmd)
+    monkeypatch.setattr("crawlme.logging.config.write_report", write)
     call = _dispatch(argparse.Namespace(command=command))
     if outcome in {"failed", "invalid"}:
         with pytest.raises(SystemExit) as exc:

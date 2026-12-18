@@ -11,9 +11,8 @@ import time
 from pathlib import Path
 from typing import Any, cast
 
-from crawlme.browser import Browser, BrowserSession
 from crawlme.errors import Error, Kind
-from crawlme.platforms import FEEDS, SOURCES
+from crawlme.platforms import SOURCES
 
 # How often to ask whether the login window is still there.
 _CLOSE_POLL_SECONDS = 0.5
@@ -29,6 +28,8 @@ class SessionError(Error):
 
 def _login_url(feed: str) -> str:
     """Return the platform homepage used for manual login."""
+    from crawlme.platforms import FEEDS
+
     adapter = FEEDS.get(feed)
     if adapter is None:
         raise SessionError(f"Unknown session platform: {feed}", code="unknown_platform")
@@ -82,6 +83,9 @@ async def _read_state(context: Any) -> dict[str, Any] | None:
 
 async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = None) -> dict[str, Any]:
     """Open the platform homepage and collect state when the manual login wait ends."""
+    from crawlme.browser import Browser, BrowserSession
+    from crawlme.platforms import FEEDS
+
     url = _login_url(feed)
     try:
         browser = await Browser.connect(cdp_url) if cdp_url else await Browser.launch(headless=False)

@@ -9,19 +9,14 @@ import os
 import signal
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from crawlme.cli import session
-from crawlme.cli.dedup import cmd_dedup
-from crawlme.cli.inspect import cmd_inspect
-from crawlme.cli.list import cmd_list
-from crawlme.cli.replay import cmd_replay
-from crawlme.cli.report import session_advice
-from crawlme.cli.resume import cmd_resume
-from crawlme.cli.run import cmd_run
 from crawlme.errors import Error
-from crawlme.llm import close_litellm_clients
-from crawlme.logging.config import write_report
-from crawlme.platforms import FEEDS
+from crawlme.platforms import FEED_NAMES
+
+if TYPE_CHECKING:
+    from crawlme.cli.report import Report
 
 
 def main() -> None:
@@ -118,7 +113,7 @@ def main() -> None:
     )
     run_p.add_argument(
         "--platform",
-        help=f"Comma-separated platforms to search without seeds ({', '.join(sorted(FEEDS))}). "
+        help=f"Comma-separated platforms to search without seeds ({', '.join(sorted(FEED_NAMES))}). "
         "Enables seed expansion; supplied seeds take precedence",
     )
     run_p.add_argument("--enhance-seeds", dest="expand_seeds", action="store_true", help=argparse.SUPPRESS)
@@ -230,39 +225,60 @@ async def _interruptible(args: argparse.Namespace) -> None:
         signal.signal(signal.SIGINT, previous)
 
 
-async def _dispatch(args: argparse.Namespace) -> None:
-    report = None
+async def _run_pipeline(args: argparse.Namespace) -> Report:
+    from crawlme.llm import close_litellm_clients
+
     try:
-        cmd = args.command
-        if cmd == "run":
-            report = await cmd_run(args)
-        elif cmd == "resume":
-            report = await cmd_resume(args)
-        elif cmd == "list":
-            await cmd_list(args)
-        elif cmd == "inspect":
-            await cmd_inspect(args)
-        elif cmd == "replay":
-            report = await cmd_replay(args)
-        elif cmd == "session":
-            await session.cmd_session(args)
-        elif cmd == "dedup":
-            report = await cmd_dedup(args)
+        if args.command == "run":
+            from crawlme.cli.run import cmd_run
+
+            return await cmd_run(args)
+        if args.command == "resume":
+            from crawlme.cli.resume import cmd_resume
+
+            return await cmd_resume(args)
+        if args.command == "replay":
+            from crawlme.cli.replay import cmd_replay
+
+            return await cmd_replay(args)
+        if args.command == "dedup":
+            from crawlme.cli.dedup import cmd_dedup
+
+            return await cmd_dedup(args)
+        raise ValueError(f"Unknown command: {args.command}")
+    finally:
+        await close_litellm_clients()
+
+
+async def _dispatch(args: argparse.Namespace) -> None:
+    try:
+        if args.command == "list":
+            from crawlme.cli.list import cmd_list
+
+            return await cmd_list(args)
+        if args.command == "inspect":
+            from crawlme.cli.inspect import cmd_inspect
+
+            return await cmd_inspect(args)
+        if args.command == "session":
+            return await session.cmd_session(args)
+        report = await _run_pipeline(args)
     except (Error, ValueError) as exc:
         message = str(exc)
         if isinstance(exc, Error) and exc.source == "session" and exc.code in {"session_missing", "session_invalid"}:
+            from crawlme.cli.report import session_advice
+
             message += "\n  " + session_advice(
                 file_path=str(exc.details["path"]), replace=exc.code == "session_invalid"
             )
         print(f"Error: {message}", file=sys.stderr)
         raise SystemExit(1) from exc
-    finally:
-        await close_litellm_clients()
 
-    if report is not None:
-        if report.text:
-            print(report.text)
-            write_report(report.text)
-        logging.getLogger().setLevel(logging.CRITICAL)
-        if report.code:
-            raise SystemExit(report.code)
+    if report.text:
+        from crawlme.logging.config import write_report
+
+        print(report.text)
+        write_report(report.text)
+    logging.getLogger().setLevel(logging.CRITICAL)
+    if report.code:
+        raise SystemExit(report.code)
