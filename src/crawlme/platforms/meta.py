@@ -53,7 +53,7 @@ def resolve_sessions(seeds: list[str], search_platforms: list[str]) -> dict[str,
 
 
 def session_path(platform: str) -> str:
-    return "./" + SOURCES[platform]["session"]["filename"]
+    return ".crawlme/" + SOURCES[platform]["session"]["filename"]
 
 
 def session_command(platform: str, path: str = "", executable: str = "crawl") -> str:

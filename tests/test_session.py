@@ -303,3 +303,24 @@ async def test_browser_close_releases_each_resource_once():
         await browser.close()
     native.new_context.return_value.close.assert_awaited_once()
     native.close.assert_awaited_once()
+
+
+@pytest.mark.parametrize("feed, filename", [("instagram", "ig-session.json"), ("reddit", "reddit-session.json")])
+async def test_default_session_path(tmp_path, monkeypatch, feed, filename):
+    from crawlme.cli.session import add_arguments
+
+    monkeypatch.chdir(tmp_path)
+    parser = argparse.ArgumentParser()
+    add_arguments(parser.add_subparsers())
+    args = parser.parse_args(["session", "--feed", feed])
+    out = tmp_path / ".crawlme" / filename
+    state = {"cookies": [{"domain": f".{feed}.com", "name": "id", "value": "new"}]}
+    with patch("crawlme.cli.session._browser_state", AsyncMock(return_value=state)) as capture_state:
+        await cmd_session(args)
+        assert json.loads(out.read_text()) == state
+        with pytest.raises(SystemExit):
+            await cmd_session(args)
+        capture_state.assert_awaited_once()
+        args.force = True
+        await cmd_session(args)
+        assert capture_state.await_count == 2

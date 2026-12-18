@@ -469,7 +469,7 @@ def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch
     create.assert_not_called()
     err = capsys.readouterr().err
     assert "crawling instagram needs a session" in err
-    assert "crawl session ./ig-session.json --feed instagram" in err
+    assert "crawl session .crawlme/ig-session.json --feed instagram" in err
 
 
 @pytest.mark.parametrize(
@@ -492,7 +492,7 @@ def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, 
     create.assert_not_called()
     err = capsys.readouterr().err
     assert "searching reddit needs a session" in err
-    assert f"--session {path} ./reddit-session.json" in err
+    assert f"--session {path} .crawlme/reddit-session.json" in err
 
 
 def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed):

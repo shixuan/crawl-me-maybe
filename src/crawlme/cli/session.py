@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from crawlme.errors import Error, Kind
-from crawlme.platforms import SOURCES
+from crawlme.platforms import SOURCES, session_path
 
 # How often to ask whether the login window is still there.
 _CLOSE_POLL_SECONDS = 0.5
@@ -167,7 +167,7 @@ async def capture(feed: str, out: Path, *, timeout_sec: int = 600, cdp_url: str 
 
 async def cmd_session(args: argparse.Namespace) -> None:
     """The ``crawl session`` command: capture a logged-in session."""
-    out = Path(args.path)
+    out = Path(args.path or session_path(args.feed))
     if out.exists() and not args.force:
         print(f"Error: {out} already exists (use --force to replace it)", file=sys.stderr)
         sys.exit(1)
@@ -184,7 +184,7 @@ async def cmd_session(args: argparse.Namespace) -> None:
 def add_arguments(sub: Any) -> None:
     """Register the session subcommand on the top-level parser."""
     p = sub.add_parser("session", help="Log in through a browser and save the session for later runs")
-    p.add_argument("path", help="Where to write the session file, e.g. ./session.json")
+    p.add_argument("path", nargs="?", help="Output file (defaults to the platform session under .crawlme/)")
     platforms = sorted(name for name, source in SOURCES.items() if "session" in source)
     p.add_argument("--feed", choices=platforms, default="instagram", help="Which platform")
     p.add_argument(
