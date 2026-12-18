@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 async def cmd_replay(args: argparse.Namespace) -> Report:
     """The ``crawl replay`` command: settings layering, run, report."""
     cfg = Settings()
-    # Flags override env/defaults (same layering as run, see config.py).
+    # Flags override env/defaults (same layering as run).
     if args.analyzer_max_chars is not None:
         cfg.analyzer_max_chars = args.analyzer_max_chars
     if args.log_level is not None:
