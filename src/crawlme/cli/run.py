@@ -11,7 +11,7 @@ from typing import Any
 from crawlme.browser import BrowserSession
 from crawlme.cli.cutoff import read_cutoff
 from crawlme.cli.report import Report, make_report, session_advice
-from crawlme.config import Settings, presets
+from crawlme.config import Settings, preset
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
 from crawlme.platforms import FEEDS, resolve_sessions, session_path
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 def _settings(args: argparse.Namespace) -> Settings:
     """Resolve explicit run inputs before constructing the goal or starting discovery."""
-    values: dict[str, Any] = presets.load(args.preset) if args.preset is not None else {}
+    values: dict[str, Any] = preset.load(args.preset) if args.preset is not None else {}
     if args.prompt is not None:
         if not args.prompt.strip():
             raise ValueError("Enter a non-empty crawl prompt.")
@@ -110,7 +110,7 @@ async def cmd_run(args: argparse.Namespace) -> Report:
         goal.since = read_cutoff(cfg.since, flag="--since")
 
     if args.save_preset is not None:
-        path = presets.save(args.save_preset, cfg)
+        path = preset.save(args.save_preset, cfg)
         print(f"Saved preset {args.save_preset} to {path}")
 
     task = Task(goal_id=goal.goal_id)

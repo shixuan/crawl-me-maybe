@@ -4,36 +4,17 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
 import select
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
-from crawlme.errors import Error, Kind
 from crawlme.platforms import SOURCES, session_path
 
 # How often to ask whether the login window is still there.
 _CLOSE_POLL_SECONDS = 0.5
-
-
-class SessionError(Error):
-    """The session could not be captured."""
-
-    source = "session"
-    code = "session_failed"
-    kind = Kind.INVALID_INPUT
-
-
-def _login_url(feed: str) -> str:
-    """Return the platform homepage used for manual login."""
-    from crawlme.platforms import FEEDS
-
-    adapter = FEEDS.get(feed)
-    if adapter is None:
-        raise SessionError(f"Unknown session platform: {feed}", code="unknown_platform")
-    return f"https://www.{adapter.DOMAIN}/"
 
 
 def _typed_enter() -> bool:
@@ -54,7 +35,7 @@ def _typed_enter() -> bool:
     return bool(sys.stdin.readline())
 
 
-async def _wait_for_a_person(browser: Any, page: Any, timeout_sec: float) -> bool:
+async def _wait_for_a_person(closed: Callable[[], bool], timeout_sec: float) -> bool:
     """Wait for Enter or tab/browser closure; return False on timeout.
 
     This does not verify login. Poll because closing a tab need not close the browser.
@@ -65,104 +46,12 @@ async def _wait_for_a_person(browser: Any, page: Any, timeout_sec: float) -> boo
         if _typed_enter():
             return True
         try:
-            if page.is_closed() or not browser.is_connected():
+            if closed():
                 return True
         except Exception:
             return True
         await asyncio.sleep(_CLOSE_POLL_SECONDS)
     return False
-
-
-async def _read_state(context: Any) -> dict[str, Any] | None:
-    """The session as it stands, or None if it cannot be read."""
-    try:
-        return cast("dict[str, Any]", await context.storage_state())
-    except Exception:
-        return None
-
-
-async def _browser_state(feed: str, timeout_sec: int, *, cdp_url: str | None = None) -> dict[str, Any]:
-    """Open the platform homepage and collect state when the manual login wait ends."""
-    from crawlme.browser import Browser, BrowserSession
-    from crawlme.platforms import FEEDS
-
-    url = _login_url(feed)
-    try:
-        browser = await Browser.connect(cdp_url) if cdp_url else await Browser.launch(headless=False)
-    except ImportError as e:  # pragma: no cover - depends on the install
-        raise SessionError(
-            "playwright is not installed: pip install playwright && playwright install chromium",
-            code="dependency_missing",
-            kind=Kind.NOT_FOUND,
-        ) from e
-
-    except Exception as e:
-        if cdp_url:
-            message = (
-                f"could not connect to the browser ({e}); start Chrome or Edge with "
-                "--remote-debugging-port and a separate --user-data-dir"
-            )
-        else:
-            message = (
-                f"could not open a browser window ({e}).\n"
-                "A visible browser needs a desktop: on WSL that means WSLg, over SSH an X display."
-            )
-        raise SessionError(message, code="browser_unavailable", kind=Kind.UNAVAILABLE) from e
-
-    try:
-        context = browser.context
-        if cdp_url:
-            page = next((p for p in context.pages if FEEDS[feed].claims_url(p.url)), None)
-            if page is None:
-                page = await context.new_page()
-                await page.goto(url)
-            print(f"\nConnected to your browser for {feed}")
-            print("Log in in that browser, then press Enter here to save the session.")
-            print("The browser and its tabs will remain open.\n")
-        else:
-            page = await context.new_page()
-            await page.goto(url)
-            print(f"\nA browser window is open at {url}")
-            print("  1. log in there, the way you normally would")
-            print("  2. return here and press Enter; keep the browser open until saved appears")
-            print("Nothing is read from the page: only the session your login produced.\n")
-        try:
-            came = await _wait_for_a_person(browser, page, timeout_sec)
-        except (KeyboardInterrupt, asyncio.CancelledError):
-            # Try to preserve any session established before the interruption.
-            print("\ninterrupted; keeping the session the login produced", file=sys.stderr)
-            came = True
-        if not came:
-            raise SessionError(
-                f"nobody finished logging in within {timeout_sec}s, so nothing was saved",
-                code="login_timeout",
-                kind=Kind.TIMEOUT,
-            )
-        state = await _read_state(context)
-        if state is None:
-            raise SessionError(
-                "the browser was closed before its session could be read.\n"
-                "  Press Enter here while the browser is still open:\n"
-                "  a session lives in the browser and goes with it.",
-                code="session_unreadable",
-                kind=Kind.UNAVAILABLE,
-            )
-    finally:
-        await browser.close()
-    if cdp_url:
-        state = BrowserSession(state).filter_by_domain((FEEDS[feed].DOMAIN,)).storage_state
-    return state
-
-
-async def capture(feed: str, out: Path, *, timeout_sec: int = 600, cdp_url: str | None = None) -> dict[str, Any]:
-    """Write browser storage state to *out*, rejecting states without cookies."""
-    state = await _browser_state(feed, timeout_sec, cdp_url=cdp_url)
-    # Cookie presence alone does not verify authentication.
-    if not state.get("cookies"):
-        raise SessionError("no cookies were found for this session", code="session_empty")
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    return state
 
 
 async def cmd_session(args: argparse.Namespace) -> None:
@@ -171,10 +60,35 @@ async def cmd_session(args: argparse.Namespace) -> None:
     if out.exists() and not args.force:
         print(f"Error: {out} already exists (use --force to replace it)", file=sys.stderr)
         sys.exit(1)
+    from crawlme.browser.session import BrowserSession, SessionError
+
+    cdp_url = getattr(args, "cdp_url", None)
+
+    async def wait(url: str, closed: Callable[[], bool]) -> bool:
+        if cdp_url:
+            print(f"\nConnected to your browser for {args.feed}")
+            print("Log in in that browser, then press Enter here to save the session.")
+            print("The browser and its tabs will remain open.\n")
+        else:
+            print(f"\nA browser window is open at {url}")
+            print("  1. log in there, the way you normally would")
+            print("  2. return here and press Enter; keep the browser open until saved appears")
+            print("Nothing is read from the page: only the session your login produced.\n")
+        try:
+            return await _wait_for_a_person(closed, args.timeout)
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            print("\ninterrupted; keeping the session the login produced", file=sys.stderr)
+            return True
+
     try:
-        state = await capture(args.feed, out, timeout_sec=args.timeout, cdp_url=getattr(args, "cdp_url", None))
+        state = await BrowserSession.capture(args.feed, out, wait=wait, cdp_url=cdp_url)
     except SessionError as e:
-        print(f"Error: {e}", file=sys.stderr)
+        if e.code == "login_timeout":
+            print(f"Error: nobody finished logging in within {args.timeout}s, so nothing was saved", file=sys.stderr)
+        else:
+            print(f"Error: {e}", file=sys.stderr)
+        if e.code == "session_unreadable":
+            print("  Press Enter here while the browser is still open.", file=sys.stderr)
         sys.exit(1)
     hosts = sorted({c.get("domain", "") for c in state.get("cookies", [])})
     print(f"saved {out}  ({len(state['cookies'])} cookies from {', '.join(h for h in hosts if h)})")

@@ -9,7 +9,7 @@ import pytest
 
 from crawlme.checkpoint import VERSION, decode_checkpoint
 from crawlme.cli import main
-from crawlme.config import Settings, presets
+from crawlme.config import Settings, preset
 
 
 @pytest.fixture(autouse=True)
@@ -73,7 +73,7 @@ def test_preset_commands(tmp_path, monkeypatch, capsys):
     assert data == {k: v for k, v in snapshot["settings"].items() if k not in {"llm_model", "result_dir"}}
     assert not {"llm_model", "llm_api_key", "llm_base_url", "result_dir"} & data.keys()
     _preset(monkeypatch, "delete", "weekly")
-    assert not presets.names()
+    assert not preset.names()
 
 
 def test_old_task(tmp_path, monkeypatch, capsys):
@@ -88,31 +88,31 @@ def test_old_task(tmp_path, monkeypatch, capsys):
         _preset(monkeypatch, "save", "news", "--from-task", "old", "--result-dir", str(tmp_path))
     assert exc.value.code == 1
     assert "no saved checkpoint" in capsys.readouterr().err
-    assert not presets.names()
+    assert not preset.names()
 
 
 def test_preset_conflict():
     original = Settings(prompt="news")
-    presets.save("news", original)
+    preset.save("news", original)
     with pytest.raises(ValueError, match="already exists"):
-        presets.save("news", Settings(prompt="changed"))
-    assert presets.load("news") == original.preset_dump()
+        preset.save("news", Settings(prompt="changed"))
+    assert preset.load("news") == original.preset_dump()
 
 
 @pytest.mark.parametrize("name", ["../other", "other/name", "other.json", ".", ""])
 def test_preset_name(name):
     with pytest.raises(ValueError):
-        presets.save(name, Settings(prompt="news"))
+        preset.save(name, Settings(prompt="news"))
 
 
 def test_bad_preset():
-    path = presets.save("news", Settings(prompt="news"))
+    path = preset.save("news", Settings(prompt="news"))
     path.write_text("{", encoding="utf-8")
     with pytest.raises(ValueError, match="invalid"):
-        presets.load("news")
-    presets.delete("news")
+        preset.load("news")
+    preset.delete("news")
     with pytest.raises(ValueError, match="not found"):
-        presets.load("news")
+        preset.load("news")
 
 
 def _snapshot(settings, version=VERSION):
@@ -121,11 +121,11 @@ def _snapshot(settings, version=VERSION):
 
 @pytest.mark.parametrize("key", ["llm_api_key", "llm_base_url", "unknown"])
 def test_private_settings(key):
-    path = presets.save("news", Settings(prompt="news"))
+    path = preset.save("news", Settings(prompt="news"))
     injected = {"prompt": "news", key: "private"}
     path.write_text(json.dumps(injected), encoding="utf-8")
     with pytest.raises(ValueError, match="unsupported"):
-        presets.load("news")
+        preset.load("news")
     with pytest.raises(ValueError, match="Invalid checkpoint"):
         decode_checkpoint(_snapshot({**Settings().checkpoint_dump(), **injected}), "test")
 

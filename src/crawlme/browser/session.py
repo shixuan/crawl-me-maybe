@@ -1,17 +1,40 @@
-"""Read, validate and merge browser session files."""
+"""Capture, read, validate and merge browser session files."""
 
 from __future__ import annotations
 
 import json
 import time
+from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import urlsplit
 
+from crawlme.browser.browser import Browser
 from crawlme.errors import Error, Kind, Scope
 
 if TYPE_CHECKING:
     from crawlme.platforms import SessionRequirement
+
+
+LoginWait = Callable[[str, Callable[[], bool]], Awaitable[bool]]
+
+
+class SessionError(Error):
+    """The session could not be captured."""
+
+    source = "session"
+    code = "session_failed"
+    kind = Kind.INVALID_INPUT
+
+
+def _login_url(feed: str) -> str:
+    """Return the platform homepage used for manual login."""
+    from crawlme.platforms import FEEDS
+
+    adapter = FEEDS.get(feed)
+    if adapter is None:
+        raise SessionError(f"Unknown session platform: {feed}", code="unknown_platform")
+    return f"https://www.{adapter.DOMAIN}/"
 
 
 class BrowserSession:
@@ -20,6 +43,16 @@ class BrowserSession:
     def __init__(self, storage_state: dict[str, Any]) -> None:
         self.storage_state = storage_state
         self._file_domains: dict[str, set[str]] = {}
+
+    @staticmethod
+    async def capture(feed: str, out: Path, *, wait: LoginWait, cdp_url: str | None = None) -> dict[str, Any]:
+        """Save a session after wait(url, closed) confirms that login is finished."""
+        state = await _browser_state(feed, wait, cdp_url)
+        if not state.get("cookies"):
+            raise SessionError("no cookies were found for this session", code="session_empty")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+        return state
 
     @classmethod
     def prepare(
@@ -196,4 +229,56 @@ def _read(path: str) -> dict[str, Any]:
             kind=Kind.INVALID_INPUT,
             details={"path": path},
         )
+    return state
+
+
+async def _browser_state(feed: str, wait: LoginWait, cdp_url: str | None) -> dict[str, Any]:
+    from crawlme.platforms import FEEDS
+
+    url = _login_url(feed)
+    try:
+        browser = await Browser.connect(cdp_url) if cdp_url else await Browser.launch(headless=False)
+    except ImportError as e:  # pragma: no cover - depends on the install
+        raise SessionError(
+            "playwright is not installed: pip install playwright && playwright install chromium",
+            code="dependency_missing",
+            kind=Kind.NOT_FOUND,
+        ) from e
+    except Exception as e:
+        if cdp_url:
+            message = (
+                f"could not connect to the browser ({e}); start Chrome or Edge with "
+                "--remote-debugging-port and a separate --user-data-dir"
+            )
+        else:
+            message = (
+                f"could not open a browser window ({e}).\n"
+                "A visible browser needs a desktop: on WSL that means WSLg, over SSH an X display."
+            )
+        raise SessionError(message, code="browser_unavailable", kind=Kind.UNAVAILABLE) from e
+
+    try:
+        context = browser.context
+        page = next((p for p in context.pages if FEEDS[feed].claims_url(p.url)), None) if cdp_url else None
+        if page is None:
+            page = await context.new_page()
+            await page.goto(url)
+
+        def closed() -> bool:
+            return page.is_closed() or not browser.is_connected()
+
+        if not await wait(url, closed):
+            raise SessionError("login timed out, so nothing was saved", code="login_timeout", kind=Kind.TIMEOUT)
+        try:
+            state = cast("dict[str, Any]", await context.storage_state())
+        except Exception as exc:
+            raise SessionError(
+                "the browser was closed before its session could be read.",
+                code="session_unreadable",
+                kind=Kind.UNAVAILABLE,
+            ) from exc
+    finally:
+        await browser.close()
+    if cdp_url:
+        return BrowserSession(state).filter_by_domain((FEEDS[feed].DOMAIN,)).storage_state
     return state

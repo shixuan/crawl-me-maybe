@@ -928,7 +928,7 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
 
 
 def test_run_preset(tmp_path, monkeypatch):
-    from crawlme.config import Settings, presets
+    from crawlme.config import Settings, preset
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_MODEL", "current")
@@ -944,7 +944,7 @@ def test_run_preset(tmp_path, monkeypatch):
         llm_analyze_reasoning_effort="high",
         browser_storage_state=[],
     )
-    path = presets.save("weekly", config)
+    path = preset.save("weekly", config)
     before = path.read_bytes()
     captured = {}
     with (
@@ -993,7 +993,7 @@ def test_run_missing_input(tmp_path, monkeypatch, flags):
 
 
 def test_save_run_preset(tmp_path, monkeypatch):
-    from crawlme.config import presets
+    from crawlme.config import preset
 
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "seeds.json"
@@ -1002,7 +1002,7 @@ def test_save_run_preset(tmp_path, monkeypatch):
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
         main()
     path.unlink()
-    saved = presets.load("weekly")
+    saved = preset.load("weekly")
     assert saved["seeds"] == ["https://example.org/a,b"]
     assert saved["allowed_domains"] == ["example.org"]
     assert saved["max_pages"] == 0
@@ -1010,8 +1010,8 @@ def test_save_run_preset(tmp_path, monkeypatch):
     argv = ["crawl", "run", "--preset", "weekly", "--page-budget", "8", "--save-preset", "copy"]
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
         main()
-    assert presets.load("copy")["max_pages"] == 8
-    assert presets.load("weekly") == saved
+    assert preset.load("copy")["max_pages"] == 8
+    assert preset.load("weekly") == saved
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl") as create, pytest.raises(SystemExit):
         main()
     create.assert_not_called()

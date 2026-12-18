@@ -12,7 +12,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from crawlme.browser import Browser
-from crawlme.cli.session import SessionError, capture, cmd_session
+from crawlme.browser.session import BrowserSession, SessionError, _login_url
+from crawlme.cli.session import cmd_session
 
 
 def _args(**kw) -> argparse.Namespace:
@@ -25,9 +26,9 @@ def _args(**kw) -> argparse.Namespace:
 async def test_no_cookies(tmp_path: Path):
     """An empty capture must not create a session file."""
     out = tmp_path / "s.json"
-    with patch("crawlme.cli.session._browser_state", AsyncMock(return_value={"cookies": [], "origins": []})):
+    with patch("crawlme.browser.session._browser_state", AsyncMock(return_value={"cookies": [], "origins": []})):
         with pytest.raises(SessionError, match="no cookies"):
-            await capture("instagram", out)
+            await BrowserSession.capture("instagram", out, wait=AsyncMock())
     assert not out.exists()
 
 
@@ -35,8 +36,8 @@ async def test_no_cookies(tmp_path: Path):
 async def test_session_saved(tmp_path: Path):
     out = tmp_path / "nested" / "s.json"
     state = {"cookies": [{"name": "sessionid", "value": "x", "domain": ".instagram.com"}], "origins": []}
-    with patch("crawlme.cli.session._browser_state", AsyncMock(return_value=state)):
-        await capture("instagram", out)
+    with patch("crawlme.browser.session._browser_state", AsyncMock(return_value=state)):
+        await BrowserSession.capture("instagram", out, wait=AsyncMock())
     assert json.loads(out.read_text())["cookies"][0]["name"] == "sessionid"
 
 
@@ -122,26 +123,19 @@ def _playwright(browser):
 STATE = {"cookies": [{"name": "sessionid", "value": "x", "domain": ".instagram.com"}], "origins": []}
 
 
-async def _capture(tmp_path, browser, **kw):
-    with _playwright(browser):
-        return await asyncio.wait_for(
-            capture("instagram", tmp_path / "s.json", timeout_sec=kw.pop("timeout_sec", 5)), timeout=5
-        )
-
-
 @pytest.mark.asyncio
 async def test_closing_the_tab_ends_it(tmp_path: Path):
     """A closed tab is not a closed context and not a disconnected
     browser, so listening for those two sat waiting through this one."""
     page = _FakePage(shut=True)
     browser = _FakeBrowser(_FakeCtx(STATE, page))
-    state = await _capture(tmp_path, browser)
-    assert state["cookies"]
+    with _playwright(browser):
+        await asyncio.wait_for(cmd_session(_args(path=str(tmp_path / "s.json"))), timeout=5)
     assert json.loads((tmp_path / "s.json").read_text())["cookies"]
 
 
 @pytest.mark.asyncio
-async def test_quitting_the_browser_says_so(tmp_path: Path):
+async def test_quitting_the_browser_says_so(tmp_path: Path, capsys):
     """A session lives in the browser and goes with it. Nothing can be
     read afterwards, so the way out is to say which way in works."""
 
@@ -151,8 +145,9 @@ async def test_quitting_the_browser_says_so(tmp_path: Path):
 
     browser = _FakeBrowser(_Gone(STATE, _FakePage()), connected=False)
     with _playwright(browser):
-        with pytest.raises(SessionError, match="Press Enter here"):
-            await capture("instagram", tmp_path / "s.json", timeout_sec=5)
+        with pytest.raises(SystemExit):
+            await cmd_session(_args(path=str(tmp_path / "s.json")))
+    assert "Press Enter here" in capsys.readouterr().err
 
 
 @pytest.mark.asyncio
@@ -168,18 +163,19 @@ async def test_interrupt_keeps_the_login(tmp_path: Path):
     with _playwright(browser):
         with patch("crawlme.cli.session._wait_for_a_person", interrupted):
             out = tmp_path / "s.json"
-            state = await capture("instagram", out, timeout_sec=5)
-    assert state["cookies"]
+            await cmd_session(_args(path=str(out)))
     assert json.loads(out.read_text())["cookies"]
 
 
 @pytest.mark.asyncio
-async def test_nobody_logs_in_saves_nothing(tmp_path: Path):
+async def test_nobody_logs_in_saves_nothing(tmp_path: Path, capsys):
     """A timeout is the one case where there is nothing worth keeping."""
     browser = _FakeBrowser(_FakeCtx(STATE, _FakePage()))
     with _playwright(browser):
-        with pytest.raises(SessionError, match="within"):
-            await capture("instagram", tmp_path / "s.json", timeout_sec=0.05)
+        with pytest.raises(SystemExit):
+            await cmd_session(_args(path=str(tmp_path / "s.json"), timeout=0.05))
+    assert "within" in capsys.readouterr().err
+    assert not (tmp_path / "s.json").exists()
 
 
 def test_eof_is_not_a_keypress(monkeypatch):
@@ -214,7 +210,7 @@ def test_nothing_waiting_is_not_a_keypress(monkeypatch):
 
 @pytest.mark.parametrize("platform", ["instagram", "reddit"])
 def test_session_platform_selection(platform):
-    from crawlme.cli.session import _login_url, add_arguments
+    from crawlme.cli.session import add_arguments
 
     parser = argparse.ArgumentParser()
     add_arguments(parser.add_subparsers())
@@ -224,8 +220,6 @@ def test_session_platform_selection(platform):
 
 
 def test_unknown_session_platform():
-    from crawlme.cli.session import _login_url
-
     with pytest.raises(SessionError, match="Unknown session platform"):
         _login_url("unknown")
 
@@ -249,9 +243,11 @@ async def test_cdp_exports_only_selected_platform_and_leaves_browser_open(tmp_pa
     browser = MagicMock(contexts=[context])
     browser.close = AsyncMock()
     out = tmp_path / "session.json"
-    with _playwright(browser) as pw, patch("crawlme.cli.session._wait_for_a_person", AsyncMock(return_value=True)):
+    with _playwright(browser) as pw:
         pw.chromium.connect_over_cdp = AsyncMock(return_value=browser)
-        state = await capture("reddit", out, cdp_url="http://127.0.0.1:9222")
+        state = await BrowserSession.capture(
+            "reddit", out, wait=AsyncMock(return_value=True), cdp_url="http://127.0.0.1:9222"
+        )
         pw.chromium.connect_over_cdp.assert_awaited_once_with("http://127.0.0.1:9222", timeout=30_000)
         pw.chromium.launch.assert_not_awaited()
     assert [c["domain"] for c in state["cookies"]] == [".reddit.com"]
@@ -267,7 +263,9 @@ async def test_cdp_connection_failure_saves_nothing(tmp_path):
     with _playwright(MagicMock()) as pw:
         pw.chromium.connect_over_cdp = AsyncMock(side_effect=OSError("unreachable"))
         with pytest.raises(SessionError, match="could not connect"):
-            await capture("reddit", out, cdp_url="http://127.0.0.1:9222")
+            await BrowserSession.capture(
+                "reddit", out, wait=AsyncMock(return_value=True), cdp_url="http://127.0.0.1:9222"
+            )
     assert not out.exists()
 
 
@@ -278,10 +276,12 @@ async def test_cdp_timeout_keeps_browser_open_and_existing_file(tmp_path):
     browser.close = AsyncMock()
     out = tmp_path / "session.json"
     out.write_text("existing")
-    with _playwright(browser) as pw, patch("crawlme.cli.session._wait_for_a_person", AsyncMock(return_value=False)):
+    with _playwright(browser) as pw:
         pw.chromium.connect_over_cdp = AsyncMock(return_value=browser)
-        with pytest.raises(SessionError, match="within"):
-            await capture("reddit", out, cdp_url="http://127.0.0.1:9222")
+        with pytest.raises(SessionError, match="timed out"):
+            await BrowserSession.capture(
+                "reddit", out, wait=AsyncMock(return_value=False), cdp_url="http://127.0.0.1:9222"
+            )
     assert out.read_text() == "existing"
     context.close.assert_not_awaited()
     browser.close.assert_not_awaited()
@@ -315,7 +315,7 @@ async def test_default_session_path(tmp_path, monkeypatch, feed, filename):
     args = parser.parse_args(["session", "--feed", feed])
     out = tmp_path / ".crawlme" / filename
     state = {"cookies": [{"domain": f".{feed}.com", "name": "id", "value": "new"}]}
-    with patch("crawlme.cli.session._browser_state", AsyncMock(return_value=state)) as capture_state:
+    with patch("crawlme.browser.session._browser_state", AsyncMock(return_value=state)) as capture_state:
         await cmd_session(args)
         assert json.loads(out.read_text()) == state
         with pytest.raises(SystemExit):
