@@ -20,7 +20,7 @@ from crawlme.scheduler.monitor import create_monitor
 from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.pipelines.factory import create_crawl
 from crawlme.seeds.search import select_search_adapters
-from crawlme.seeds.sources import create_source, declared_seeds
+from crawlme.seeds.sources import make_candidates, read_seeds
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +57,11 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if platforms:
         cfg.expand_seeds = True
         cfg.search_platforms = platforms
-    seeds = _declared_seeds(args)
+    if args.seeds is not None:
+        cfg.seeds, cfg.allowed_domains = read_seeds(args.seeds)
+    if args.allowed_domains:
+        cfg.allowed_domains = _split(args.allowed_domains)
+    seeds = cfg.seeds
     search: list[str] = []
     if cfg.expand_seeds:
         search = [a.PLATFORM for a in select_search_adapters(FEEDS.values(), seeds, cfg.search_platforms)]
@@ -73,7 +77,7 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     session, missing = BrowserSession.prepare(cfg.browser_storage_state, required)
     if missing:
         raise ValueError(session_advice(missing, cfg.browser_storage_state))
-    _check_extras(cfg, args)
+    _check_extras(cfg, explicit_session=bool(args.session))
     goal = Goal(prompt=args.prompt)
     if args.draining:
         if args.max_pages is not None and args.max_pages > 0:
@@ -99,10 +103,6 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if args.since is not None:
         goal.since = read_cutoff(args.since, flag="--since")
 
-    # Before the run directory exists and before the enhancer spends a
-    # call: bad arguments should cost nothing.
-    source = create_source(args.seeds)
-
     task = Task(goal_id=goal.goal_id)
     pipeline = create_crawl(
         cfg,
@@ -116,17 +116,11 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     # Goal Enhancer's early lines land in the file too.
     pipeline.attach_log_file()
 
-    candidates = await source.discover(goal)
-    # The flag is the run stating its scope; a seeds file may also carry
-    # one, and the flag outranks it for the same reason --since does.
-    allowed_domains: set[str] | None = set(_split(args.allowed_domains)) or None
-    if allowed_domains is None:
-        allowed_domains = source.allowed_domains
-
+    candidates = make_candidates(cfg.seeds)
     await pipeline.startup(
         goal,
         candidates,
-        allowed_domains=allowed_domains,
+        allowed_domains=set(cfg.allowed_domains) if cfg.allowed_domains is not None else None,
         preserve_since=args.since is not None,
     )
 
@@ -149,14 +143,14 @@ _EXTRAS = {
 }
 
 
-def _check_extras(cfg: Settings, args: argparse.Namespace) -> None:
+def _check_extras(cfg: Settings, *, explicit_session: bool = False) -> None:
     """Reject explicitly requested features with missing dependencies before startup."""
     wanted: list[tuple[str, str]] = []
-    if any(_looks_like_a_feed(u) for u in _declared_seeds(args)):
+    if any(_looks_like_a_feed(u) for u in cfg.seeds):
         wanted.append(("feedparser", "a feed among the seeds"))
     # Explicit browser use can be checked before creating a run.
     if cfg.browser_storage_state:
-        wanted.append(("playwright", "--session" if args.session else "BROWSER_STORAGE_STATE"))
+        wanted.append(("playwright", "--session" if explicit_session else "BROWSER_STORAGE_STATE"))
     elif cfg.fetcher == "browser":
         wanted.append(("playwright", "--fetcher browser"))
     missing = [(m, flag) for m, flag in wanted if importlib.util.find_spec(m) is None]
@@ -175,11 +169,6 @@ def _check_extras(cfg: Settings, args: argparse.Namespace) -> None:
 def _looks_like_a_feed(url: str) -> bool:
     """Recognize common feed URL shapes for an early dependency check."""
     return any(hint in url.lower() for hint in ("rss", "atom", "/feed", "feed.xml", "feeds/"))
-
-
-def _declared_seeds(args: argparse.Namespace) -> list[str]:
-    """Read declared seed URLs from flags or a JSON file without network access."""
-    return declared_seeds(args.seeds)
 
 
 def _split(value: str | None) -> list[str]:

@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     # Per-run settings
     result_dir: Path = Path("results")
+    seeds: list[str] = []
+    allowed_domains: list[str] | None = None
     ignore_robots: bool = False
     # Retain LLM rejections at low priority; deterministic filters still apply.
     recall: bool = False

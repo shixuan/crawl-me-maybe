@@ -78,7 +78,7 @@ async def test_seed_verification_robots(tmp_path, monkeypatch, disallow, ignore)
     from crawlme.digest import FetchResult, Payload
     from crawlme.goals import Goal
     from crawlme.seeds import SeedProposer
-    from crawlme.seeds.sources import ManualSource
+    from crawlme.seeds.sources import make_candidates
 
     url = "https://example.com/source"
     calls = []
@@ -105,7 +105,7 @@ async def test_seed_verification_robots(tmp_path, monkeypatch, disallow, ignore)
     )
     scheduler = create_crawl(cfg, fetcher=MagicMock(fetch=fetch, aclose=AsyncMock()))
     goal = Goal(prompt="compiler safety")
-    seeds = await ManualSource(["https://example.com/start"]).discover(goal)
+    seeds = make_candidates(["https://example.com/start"])
     try:
         kept = await scheduler.pipeline.expand_seeds(goal, seeds)
         assert bool(kept) == (ignore or not disallow)
@@ -131,7 +131,7 @@ async def test_seed_failure(tmp_path, monkeypatch):
     from crawlme.goals import Goal
     from crawlme.llm import Client
     from crawlme.runtime import Task
-    from crawlme.seeds.sources import ManualSource
+    from crawlme.seeds.sources import make_candidates
 
     calls = []
 
@@ -159,7 +159,7 @@ async def test_seed_failure(tmp_path, monkeypatch):
     task = Task(goal_id=goal.goal_id)
     fetcher = MagicMock(fetch=AsyncMock(side_effect=RuntimeError("Unexpected fetch")), aclose=AsyncMock())
     scheduler = create_crawl(cfg, goal=goal, fetcher=fetcher)
-    seeds = await ManualSource(["https://example.com/start"]).discover(goal)
+    seeds = make_candidates(["https://example.com/start"])
     from crawlme.llm import RemoteError
 
     with pytest.raises(RemoteError):

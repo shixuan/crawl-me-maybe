@@ -45,7 +45,7 @@ assert "crawlme.llm" not in sys.modules
 def test_seed_input_import_is_light():
     script = """
 import sys
-from crawlme.seeds.sources import ManualSource
+from crawlme.seeds.sources import make_candidates
 assert "crawlme.seeds.search" not in sys.modules
 assert "crawlme.llm" not in sys.modules
 """

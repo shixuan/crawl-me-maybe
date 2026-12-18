@@ -14,7 +14,6 @@ from crawlme.pioneer.ranker import LLMRanker
 from crawlme.runtime import Limits, Progress, RunState, Stats
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.crawl import CrawlPipeline
-from crawlme.seeds.sources import create_source
 
 
 @pytest.fixture(autouse=True)
@@ -312,24 +311,16 @@ def test_since_garbage() -> None:
 # where the entry points come from ---------------------------------------
 
 
-def _source_for(argv_tail: list[str], tmp_path):
-    captured: dict = {}
-    argv = ["crawl", "run", "test prompt", "--result-dir", str(tmp_path), *argv_tail]
-    with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
-            with patch("crawlme.cli.run.create_source", side_effect=create_source) as spy:
-                try:
-                    main()
-                except SystemExit as exc:
-                    return exc.code, spy
-    return 0, spy
-
-
 def test_seeds_file(tmp_path):
-    seeds = tmp_path / "seeds.json"
-    seeds.write_text('["https://example.com/a"]')
-    code, _ = _source_for(["--seeds", str(seeds)], tmp_path)
-    assert code in (0, None)
+    path = tmp_path / "seeds.json"
+    path.write_text('{"seeds":["https://example.com/a,b"],"allowed_domains":["example.com"]}')
+    captured: dict = {}
+    argv = ["crawl", "run", "news", "--seeds", str(path), "--since", "7 days", "--draining", "--dedup", "off"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.seeds == ["https://example.com/a,b"]
+    assert cfg.allowed_domains == ["example.com"]
 
 
 def test_recall_flag(tmp_path):
@@ -550,12 +541,6 @@ def test_instagram_env_session(tmp_path, monkeypatch, _installed):
 # optional installs -------------------------------------------------------
 
 
-def _extras_args(**kw):
-    base = {"seeds": None, "session": None}
-    base.update(kw)
-    return argparse.Namespace(**base)
-
-
 def test_no_feedparser(capsys):
     """It used to surface as an ImportError from inside seed discovery,
     naming a package the user never asked for."""
@@ -564,7 +549,7 @@ def test_no_feedparser(capsys):
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
-            _check_extras(Settings(), _extras_args(seeds="https://x/feed.xml"))
+            _check_extras(Settings(seeds=["https://x/feed.xml"]))
     err = str(error.value)
     assert "a feed among the seeds needs feedparser" in err
     assert "crawl-me-maybe[rss]" in err
@@ -578,9 +563,7 @@ def test_no_playwright(capsys):
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
-            _check_extras(
-                Settings(fetcher="browser", browser_storage_state=["s.json"]), _extras_args(session=["s.json"])
-            )
+            _check_extras(Settings(fetcher="browser", browser_storage_state=["s.json"]), explicit_session=True)
     err = str(error.value)
     assert "--session needs playwright" in err
     assert "playwright install chromium" in err, "the package alone does not fetch a browser"

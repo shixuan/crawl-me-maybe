@@ -15,7 +15,7 @@ from crawlme.llm import LLMResponse, RemoteError
 from crawlme.runtime import Task
 from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.workers import AnalysisWorker
-from crawlme.seeds.sources import ManualSource
+from crawlme.seeds.sources import make_candidates
 from tests.scheduler.helpers import create_crawl
 
 
@@ -76,7 +76,7 @@ async def test_retries_ignore_dedup(tmp_path, monkeypatch, dedup, stop):
         fetcher=MagicMock(fetch=fetch, aclose=AsyncMock()),
         grouper=MagicMock(group=group) if dedup else None,
     )
-    seeds = await ManualSource(["https://example.com/article"]).discover(goal)
+    seeds = make_candidates(["https://example.com/article"])
     await scheduler.pipeline.ingest_seeds(goal, seeds)
     run = asyncio.create_task(scheduler.engine.run(CrawlInput(goal, task)))
     try:
