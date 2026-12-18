@@ -25,7 +25,7 @@
   border-radius: var(--round-sm);
   padding-block: 10px;
   padding-left: 12px;
-  font: 16px var(--body);
+  font: 600 16px var(--rounded);
   color: var(--ink);
   background-color: var(--page);
 }
@@ -36,3 +36,21 @@
 .settings footer { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
 .settings [role="status"] { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
 .settings [role="status"].error { color: #ad3344; }
+
+@media (max-width: 480px) {
+  #session-settings footer { flex-wrap: wrap; justify-content: flex-end; padding-right: 24px; }
+  #session-settings [role="status"] { flex-basis: 100%; }
+  #session-settings [role="status"]:empty { display: none; }
+}
+
+.login-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep);
+  font: 600 14px var(--rounded);
+  cursor: pointer;
+}
+.login-link:hover { text-decoration: underline; }
+#login-help, #cdp-options { margin-top: 16px; }
+#login-options:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }

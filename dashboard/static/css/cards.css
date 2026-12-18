@@ -115,6 +115,7 @@
 }
 
 .summary { margin: 12px 0 0; color: #3d3d45; }
+.result-group > .summary:not(:empty) { margin-bottom: 16px; }
 
 .source-evidence { margin-top: 12px; }
 .source-evidence > summary {
@@ -160,7 +161,7 @@
   color: var(--accent-deep);
 }
 
-.field-value { margin-top: 1px; font-weight: 500; }
+.field-value { margin-top: 1px; }
 
 .evidence {
   margin-top: 6px;

@@ -3,6 +3,7 @@ import { bindNavigation } from "./navigation.js";
 import { ensureSetup } from "./setup.js";
 import { initModel } from "./settings/model.js";
 import { initAdvanced } from "./settings/advanced.js";
+import { initSessions } from "./settings/sessions.js";
 import { initEnv } from "./settings/env.js";
 
 if (await ensureSetup()) {
@@ -11,6 +12,7 @@ if (await ensureSetup()) {
     dashboard: initDashboard,
     "settings/model": initModel,
     "settings/env": initEnv,
+    "settings/sessions": initSessions,
     "settings/advanced": initAdvanced,
   });
 }

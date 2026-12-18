@@ -22,11 +22,8 @@
   --round:    18px;
   --round-sm: 12px;
 
-  /* Rounded throughout: title, small headings, every control. */
   --rounded: "Quicksand", "Varela Round", ui-rounded, "SF Pro Rounded",
              "Segoe UI Rounded", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
-  --body: system-ui, -apple-system, "Segoe UI", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -36,7 +33,8 @@ body {
   padding: 0 28px 72px;
   background: var(--page);
   color: var(--ink);
-  font-family: var(--body);
+  font-family: var(--rounded);
+  font-weight: 600;
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;

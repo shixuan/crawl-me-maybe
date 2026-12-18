@@ -207,11 +207,39 @@
     <button type="submit" class="action" disabled>save</button>
   </footer>
 </form>
-<section class="card page" data-page="settings/sessions" hidden>
+<form class="card page settings" data-page="settings/sessions" id="session-settings" method="post" hidden>
   <h2>sessions</h2>
-  <p>To save a browser login, run the session wizard from the project folder.</p>
-  <code>python3 scripts/wizard.py --session</code>
-</section>
+  <p>Log in directly in your browser. Keep the tab open, then return here to save the session.</p>
+  <fieldset disabled>
+    <label>Platform<select name="source"></select></label>
+    <p id="session-info"></p>
+    <label class="check" hidden><input type="checkbox" name="replace"> Replace the existing file when I save</label>
+    <div id="cdp-options" hidden>
+      <p>Use this only if you already started Chrome or Edge with remote debugging enabled.</p>
+      <label>Local debugging port<input name="port" type="number" min="1" max="65535" value="9222" required disabled></label>
+      <p class="hint">Sign in there, then choose connect. Only this platform’s data is saved.
+        Close the debugging browser when you’re done.</p>
+      <button type="button" class="login-link" id="use-new">Use a new window instead</button>
+    </div>
+  </fieldset>
+  <p class="hint">Keep session files private. A saved file does not guarantee an active login.</p>
+  <p id="browser-deps" hidden>Choose this platform in <a href="#/settings/env">env</a> and install browser support.</p>
+  <details id="login-help" hidden>
+    <summary class="login-link">Having trouble logging in?</summary>
+    <p>Try your installed Chrome or Edge. The dashboard opens a temporary profile, connects automatically
+      and closes the window when you save or cancel.</p>
+    <p id="cancel-hint" hidden>Cancel the current login first. Your saved file will stay unchanged.</p>
+    <div id="login-options">
+      <button type="button" class="action" id="launch-desktop">open Chrome or Edge</button>
+      <button type="button" class="login-link" id="use-cdp">Connect to an existing debugging window</button>
+    </div>
+  </details>
+  <footer>
+    <span role="status">Loading…</span>
+    <button class="action" type="button" id="cancel-login" hidden>cancel</button>
+    <button class="action" type="submit" disabled>open browser</button>
+  </footer>
+</form>
 <form class="page settings installer" data-page="settings/env" id="env-settings" method="post" hidden>
   <div class="card">
     <h2>env</h2>

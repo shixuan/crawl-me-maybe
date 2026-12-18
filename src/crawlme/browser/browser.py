@@ -57,6 +57,26 @@ class Browser:
             # The external browser and its tabs belong to the user.
             return cls(browser, browser.contexts[0], resources.pop_all())
 
+    @classmethod
+    async def launch_desktop(cls) -> Browser:
+        """Own a dedicated Chrome or Edge window, unlike an external CDP connection."""
+        from playwright.async_api import async_playwright
+
+        from .desktop import desktop_endpoint
+
+        async with AsyncExitStack() as resources:
+            pw = await resources.enter_async_context(async_playwright())
+            endpoint = await resources.enter_async_context(desktop_endpoint())
+            browser = await pw.chromium.connect_over_cdp(endpoint, timeout=15_000)
+
+            async def close_window() -> None:
+                if browser.is_connected():
+                    session = await browser.new_browser_cdp_session()
+                    await session.send("Browser.close")
+
+            resources.push_async_callback(close_window)
+            return cls(browser, browser.contexts[0], resources.pop_all())
+
     def is_connected(self) -> bool:
         return bool(self._browser.is_connected())
 

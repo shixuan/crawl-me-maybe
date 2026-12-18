@@ -101,11 +101,13 @@ class Handler(LocalHandler):
     installer = bootstrap.Installer()
 
     def _settings(self, path: str, data: dict | None = None) -> None:
+        from dashboard.sessions import sessions
         from scripts.wizard import advanced, env, model
 
         try:
             if data is None:
                 readers = {
+                    "sessions": sessions.status,
                     "model": model.current,
                     "catalog": model.chat_models,
                     "advanced": advanced.fields,
@@ -115,6 +117,10 @@ class Handler(LocalHandler):
                 if path in readers:
                     self._json({"data": readers[path](), "token": self.token})
                     return
+            elif path == "sessions":
+                sessions.handle(data)
+                self._json({"data": sessions.status()})
+                return
             elif path == "env":
                 sources = data.get("sources")
                 if data.keys() != {"sources"} or not isinstance(sources, list) or not sources:
