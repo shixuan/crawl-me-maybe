@@ -43,7 +43,7 @@ async def test_retries_ignore_dedup(tmp_path, monkeypatch, dedup, stop):
             await super().drain_pending()
 
     analyzer = Analyzer(MagicMock(chat=chat))
-    monkeypatch.setattr("crawlme.scheduler.pipelines.factory.AnalysisWorker", RetryWorker)
+    monkeypatch.setattr("crawlme.scheduler.workers.AnalysisWorker", RetryWorker)
     cfg = Settings(_env_file=None, result_dir=tmp_path, llm_api_key="", llm_base_url="", ignore_robots=True)
     goal = Goal(prompt="compiler safety", max_pages=1)
     if stop == "time":

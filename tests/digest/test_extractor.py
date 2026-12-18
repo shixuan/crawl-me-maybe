@@ -38,12 +38,10 @@ def _ig_result():
 
 
 def test_adapter_page_text(monkeypatch):
-    import crawlme.digest.extractor as module
-
     def unexpected(*args, **kwargs):
         pytest.fail("HTML extraction must not replace matched payload text")
 
-    monkeypatch.setattr(module.trafilatura, "extract", unexpected)
+    monkeypatch.setattr("trafilatura.extract", unexpected)
     page = TrafExtractor(adapters=[instagram]).extract(_ig_result())
     text = "Buy two drinks.\n\nFree lantern."
     assert page.plain_text == page.markdown == text
@@ -148,7 +146,7 @@ def test_primary_extraction_failure_degrades(extractor, monkeypatch, raises):
         return None
 
     # Malformed HTML alone need not fail: parsers can recover its text.
-    monkeypatch.setattr("crawlme.digest.extractor.trafilatura.extract", unavailable)
+    monkeypatch.setattr("trafilatura.extract", unavailable)
     page = extractor.extract(_result())
     assert page.extraction_status == "DEGRADED"
     assert "main content" in page.plain_text

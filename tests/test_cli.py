@@ -56,10 +56,9 @@ def _capturing_factory(captured: dict):
         captured["goal"] = goal
         captured["overrides"] = overrides
         sched = MagicMock()
-        from crawlme.scheduler.pipelines.factory import GoalEnhancer as Enhancer
 
         sched.error_handler = ErrorHandler()
-        sched._goal_enhancer = Enhancer.from_settings(cfg)
+        sched._goal_enhancer = GoalEnhancer.from_settings(cfg)
         sched.startup = CrawlPipeline.startup.__get__(sched)
         sched._prepare_sources = CrawlPipeline._prepare_sources.__get__(sched)
         sched.ingest_seeds = AsyncMock()
@@ -139,7 +138,7 @@ def test_goal_enhanced(monkeypatch):
         async def enhance(self, goal):
             return EnhancedGoal(statement="Find ML papers", keywords=["ml", "papers"], since=None)
 
-    monkeypatch.setattr("crawlme.scheduler.pipelines.factory.GoalEnhancer", _StubEnhancer)
+    monkeypatch.setattr(GoalEnhancer, "from_settings", _StubEnhancer.from_settings)
     with patch("sys.argv", ["crawl", "run", "test prompt", "--seeds", "https://example.com"]):
         with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:

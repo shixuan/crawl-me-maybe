@@ -9,7 +9,6 @@ import warnings
 from collections.abc import Sequence
 from typing import Protocol
 
-import trafilatura
 from bs4 import BeautifulSoup, XMLParsedAsHTMLWarning
 
 from crawlme.digest.models import ExtractionStatus, FetchResult, Page
@@ -59,6 +58,8 @@ class TrafExtractor(Extractor):
                 break
 
         if plain_text is None:
+            import trafilatura
+
             # Keep the generic HTML path when no adapter provides page text.
             try:
                 doc = trafilatura.extract(

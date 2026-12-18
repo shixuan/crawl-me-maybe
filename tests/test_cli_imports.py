@@ -43,3 +43,24 @@ def test_light_commands(tmp_path, args):
             "trafilatura",
         }
     )
+
+
+def test_dedup_imports():
+    modules = _modules("""
+from crawlme.cli.dedup import cmd_dedup
+from crawlme.config import Settings
+from crawlme.llm import TokenBudget
+from crawlme.scheduler.pipelines.factory import create_dedup
+
+create_dedup(Settings(_env_file=None), storage=None, budget=TokenBudget(0), enabled=False)
+""")
+    assert not modules.intersection(
+        {
+            "crawlme.browser",
+            "crawlme.digest.extractor",
+            "crawlme.scheduler.pipelines.crawl",
+            "crawlme.scheduler.pipelines.replay",
+            "crawlme.scheduler.workers",
+            "trafilatura",
+        }
+    )

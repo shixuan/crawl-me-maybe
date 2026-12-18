@@ -6,10 +6,10 @@ import asyncio
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from crawlme.config import Settings
-from crawlme.digest import Extractor, FetchResult
+from crawlme.digest import FetchResult
 from crawlme.errors import Error, Kind, Skipped
 from crawlme.goals import Goal, spec_version
 from crawlme.goals.enhancer import GoalEnhancer, apply_enhancement
@@ -20,6 +20,9 @@ from crawlme.runtime import Task
 from crawlme.scheduler.pipelines import Pipeline, PipelineContext
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
 from crawlme.scheduler.workers import AnalysisWorker
+
+if TYPE_CHECKING:
+    from crawlme.digest import Extractor
 
 logger = logging.getLogger(__name__)
 

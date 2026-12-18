@@ -7,9 +7,10 @@ import datetime
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from crawlme.config import Settings
-from crawlme.digest import Extractor, FetchResult, Page
+from crawlme.digest import FetchResult, Page
 from crawlme.digest.fetcher.base import FetchError
 from crawlme.discovery import Harvest
 from crawlme.errors import Kind
@@ -26,6 +27,9 @@ from crawlme.scheduler.workers import AnalysisWorker, DiscoveryWorker, FetchFail
 from crawlme.urls import Canonicalizer
 from crawlme.util import subscribe
 from crawlme.util.dates import is_stale
+
+if TYPE_CHECKING:
+    from crawlme.digest import Extractor
 
 logger = logging.getLogger(__name__)
 
