@@ -8,10 +8,12 @@ import logging
 import os
 import signal
 import sys
+from pathlib import Path
 
 from crawlme.cli import session
 from crawlme.cli.dedup import cmd_dedup
 from crawlme.cli.inspect import cmd_inspect
+from crawlme.cli.list import cmd_list
 from crawlme.cli.replay import cmd_replay
 from crawlme.cli.report import session_advice
 from crawlme.cli.resume import cmd_resume
@@ -129,6 +131,11 @@ def main() -> None:
         help="Log verbosity (overrides env LOG_LEVEL)",
     )
 
+    list_p = sub.add_parser("list", help="List task IDs, start times and prompts, newest first")
+    list_p.add_argument(
+        "--result-dir", type=Path, help="Directory containing runs (default: configured result directory)"
+    )
+
     # inspect ---------------------------------------------------------
     inspect_p = sub.add_parser("inspect", help="Inspect a task's results")
     inspect_p.add_argument("task_id", help="Task ID")
@@ -231,6 +238,8 @@ async def _dispatch(args: argparse.Namespace) -> None:
             report = await cmd_run(args)
         elif cmd == "resume":
             report = await cmd_resume(args)
+        elif cmd == "list":
+            await cmd_list(args)
         elif cmd == "inspect":
             await cmd_inspect(args)
         elif cmd == "replay":
