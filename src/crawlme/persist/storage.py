@@ -662,10 +662,10 @@ class Storage:
             ),
         )
 
-    async def get_checkpoint(self, checkpoint_id: str) -> dict[str, Any] | None:
-        cur = await self._execute_now("SELECT * FROM checkpoints WHERE checkpoint_id = ?", (checkpoint_id,))
+    async def get_checkpoint(self, checkpoint_id: str) -> str | None:
+        cur = await self._execute_now(queries.CHECKPOINT, (checkpoint_id,))
         row = await cur.fetchone()
-        return dict(row) if row else None
+        return str(row[0]) if row is not None else None
 
     # events -------------------------------------------------------------
 

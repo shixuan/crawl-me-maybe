@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from crawlme.browser import BrowserSession
-from crawlme.checkpoint import VERSION
+from crawlme.checkpoint import decode_checkpoint
 from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.goals import Goal
@@ -35,21 +34,18 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         task_row = await storage.get_task(args.task_id)
         if task_row is None or task_row["state"] not in {"RUNNING", "INTERRUPTED", "FAILED"}:
             raise ValueError("only interrupted or failed runs can be resumed")
-        row = await storage.get_checkpoint(f"{args.task_id}-latest")
-        if row is None:
+        raw = await storage.get_checkpoint(f"{args.task_id}-latest")
+        if raw is None:
             raise ValueError("no recovery checkpoint; start a new crawl")
-        payload = json.loads(row["checkpoint_json"])
-        version = payload.get("version")
-        if type(version) is not int or version != VERSION:
-            raise ValueError(f"unsupported checkpoint version {version!r}; expected {VERSION}; cannot resume this run")
-        cfg = Settings(**{**cfg.model_dump(), **payload["settings"], "result_dir": root})
+        payload, cfg = decode_checkpoint(raw, args.task_id)
+        cfg.result_dir = root
         if args.log_level:
             cfg.log_level = args.log_level
         setup_logging(cfg, force=True)
         storage.attach_log_file()
         goal = Goal.model_validate(payload["goal"])
         task = Task.model_validate(payload["task"])
-        if task.task_id != args.task_id or task.goal_id != goal.goal_id:
+        if task.goal_id != goal.goal_id:
             raise ValueError("checkpoint does not match this task and goal")
         task.stopping_reason = None
         task.end_at = None

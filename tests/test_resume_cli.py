@@ -18,6 +18,7 @@ import pytest
 
 from crawlme.checkpoint import VERSION
 from crawlme.cli import _dispatch
+from crawlme.config import Settings
 from crawlme.persist import Storage
 
 # Commands use this interpreter and test-generated arguments only.
@@ -180,7 +181,7 @@ async def test_resume_saved_session_and_override(tmp_path, capsys, monkeypatch, 
         "version": VERSION,
         "task": {"task_id": "test", "goal_id": "goal"},
         "goal": {"goal_id": "goal", "prompt": "coffee"},
-        "settings": {"browser_storage_state": [str(saved)]},
+        "settings": Settings(prompt="coffee", browser_storage_state=[str(saved)]).checkpoint_dump(),
         "analysis": False,
         "ranking": False,
         "dedup": False,
