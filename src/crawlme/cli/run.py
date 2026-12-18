@@ -130,7 +130,6 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     await pipeline.startup(
         goal,
         candidates,
-        allowed_domains=set(cfg.allowed_domains) if cfg.allowed_domains is not None else None,
         preserve_since=cfg.since is not None,
     )
     logger.info("looking for: %s", cfg.prompt)

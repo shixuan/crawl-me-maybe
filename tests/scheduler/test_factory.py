@@ -410,3 +410,24 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch, prepar
     assert fetcher_builder.call_args.kwargs["storage_state"] is state
     assert expander_builder.call_args.kwargs["storage_state"] is state
     assert "secret" not in cfg.model_dump_json()
+
+
+async def test_domain_scope(tmp_path):
+    from crawlme.goals import Goal
+    from crawlme.pioneer.prefilter import Decision
+    from crawlme.seeds.sources import make_candidates
+
+    cfg = Settings(result_dir=tmp_path, allowed_domains=["example.org"])
+    goal = Goal(prompt="news")
+    crawl = create_crawl(cfg, goal=goal).pipeline
+    seeds = make_candidates(["https://example.org/", "https://outside.org/"])
+    assert await crawl.ingest_seeds(goal, seeds) == 1
+    restored = create_crawl(Settings(**cfg.checkpoint_dump()), goal=goal).pipeline
+    restored.frontier.restore(crawl.frontier.dump())
+    for pipeline in (crawl, restored):
+        page = pipeline._page
+        ctx = page._frontier.get_prefilter_context()
+        for host, expected in [("example.org", Decision.ALLOW), ("outside.org", Decision.DROP)]:
+            link = make_candidates([f"https://{host}/next"])[0]
+            link.url = pipeline._canonicalizer.canonicalize(link.url.raw, link.url.raw)
+            assert page._prefilter.check(link, goal, ctx)[0] == expected

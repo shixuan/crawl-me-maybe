@@ -488,9 +488,9 @@ async def test_shared_domain_budget(limit, goal_limit, status):
 
 
 def test_prefilter_context_inputs():
-    frontier = Frontier()
     allowed = {"example.com"}
-    ctx = frontier.get_prefilter_context(allow_fetch=lambda _: False, allowed_domains=allowed)
+    frontier = Frontier(allowed_domains=allowed)
+    ctx = frontier.get_prefilter_context(allow_fetch=lambda _: False)
     assert ctx.allowed_domains == allowed
     assert ctx.allow_fetch("https://example.com") is False
     with pytest.raises(TypeError):

@@ -99,23 +99,18 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
         goal: Goal,
         candidates: list[Candidate],
         *,
-        allowed_domains: set[str] | None = None,
         preserve_since: bool = False,
     ) -> None:
         """Keep user seeds recoverable even if startup model calls fail."""
         clock = self.run_state.clock
         clock.start(goal.max_duration_sec)
-        await self.ingest_seeds(goal, candidates, allowed_domains=allowed_domains)
+        await self.ingest_seeds(goal, candidates)
         try:
-            await asyncio.wait_for(
-                self._prepare_sources(goal, candidates, allowed_domains, preserve_since), clock.remaining()
-            )
+            await asyncio.wait_for(self._prepare_sources(goal, candidates, preserve_since), clock.remaining())
         except asyncio.TimeoutError:
             logger.info("time budget exhausted during startup")
 
-    async def _prepare_sources(
-        self, goal: Goal, candidates: list[Candidate], allowed_domains: set[str] | None, preserve_since: bool
-    ) -> None:
+    async def _prepare_sources(self, goal: Goal, candidates: list[Candidate], preserve_since: bool) -> None:
         try:
             # Enhance the goal when configured; keep the original if enhancement fails.
             logger.info("reading the goal with the model")
@@ -149,7 +144,7 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
 
             proposed = await self.expand_seeds(goal, candidates)
             if proposed:
-                await self.ingest_seeds(goal, proposed, allowed_domains=allowed_domains)
+                await self.ingest_seeds(goal, proposed)
         except Exception as exc:
             # run() saves the initial seeds before surfacing this startup failure.
             self.error_handler.abort(exc, "startup")
@@ -404,12 +399,10 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
         self,
         goal: Goal,
         candidates: list[Candidate],
-        allowed_domains: set[str] | None = None,
     ) -> int:
         """Canonicalize and filter seeds, then enqueue them at priority 1.0."""
         ctx = self._frontier.get_prefilter_context(
             allow_fetch=lambda url: True,  # seeds bypass robots
-            allowed_domains=allowed_domains,
         )
         items: list[FrontierItem] = []
         n_ingested = 0

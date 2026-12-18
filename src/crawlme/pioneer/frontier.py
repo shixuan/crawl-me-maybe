@@ -56,9 +56,11 @@ class Frontier(Checkpointable):
         age_factor: float = 1.0,
         source: PriorityQueue | None = None,
         buffer: Buffer | None = None,
+        allowed_domains: set[str] | None = None,
     ) -> None:
         # Zero disables the per-domain page ceiling.
         self._domain_budget = domain_budget
+        self._allowed_domains = allowed_domains
         # Use the buffer contract independently of its scheduling strategy.
         self._waiting: Buffer = buffer if buffer is not None else RoundRobinBuffer()
         # Candidates out being scored: in neither half, still work.
@@ -247,7 +249,6 @@ class Frontier(Checkpointable):
         self,
         *,
         allow_fetch: Callable[[str], bool] | None = None,
-        allowed_domains: set[str] | None = None,
     ) -> PreFilterContext:
         """Snapshot deduplication state and expose the current domain budget policy."""
         return PreFilterContext(
@@ -255,7 +256,7 @@ class Frontier(Checkpointable):
             frontier_keys=self._source.keys(),
             domain_exhausted=self.domain_exhausted,
             allow_fetch=allow_fetch,
-            allowed_domains=allowed_domains,
+            allowed_domains=self._allowed_domains,
         )
 
     @property
