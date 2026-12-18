@@ -46,3 +46,10 @@ def test_session_environment_normalizes_paths(monkeypatch, value, expected):
 
 def test_session_string_config_stays_compatible():
     assert Settings(_env_file=None, browser_storage_state="old.json").browser_storage_state == ["old.json"]
+
+
+@pytest.mark.parametrize("field,value", [("fetch_concurrency", "0"), ("llm_concurrency", "-1"), ("fetcher", "wrong")])
+def test_invalid_env(monkeypatch, field, value):
+    monkeypatch.setenv(field.upper(), value)
+    with pytest.raises(ValueError, match=field):
+        Settings(_env_file=None)

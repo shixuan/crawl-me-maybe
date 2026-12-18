@@ -51,7 +51,8 @@ def load(name: str) -> dict[str, Any]:
     try:
         Settings(**data)
     except ValidationError as exc:
-        raise ValueError(f"Preset {name!r} contains invalid settings.") from exc
+        errors = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors(include_input=False))
+        raise ValueError(f"Preset {name!r} contains invalid settings: {errors}") from exc
     return data
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -100,7 +100,7 @@ class Settings(BaseSettings):
     llm_model: str = ""  # "" = provider default (openai/gpt-4o-mini)
     llm_api_key: str = ""
     llm_base_url: str = ""
-    llm_concurrency: int = 2
+    llm_concurrency: int = Field(default=2, ge=1)
     # Response token ceiling, including reasoning tokens where applicable.
     llm_max_output_tokens: int = 16384
     # Split ranking batches at this text limit without truncating candidates.
@@ -115,12 +115,12 @@ class Settings(BaseSettings):
     llm_dedup_max_chars: int = 100_000
 
     # --- Fetch ---
-    fetch_concurrency: int = 6
+    fetch_concurrency: int = Field(default=6, ge=1)
     fetch_timeout_connect: float = 10.0
     fetch_timeout_read: float = 30.0
     fetch_max_retries: int = 3
     # "http" dispatches per platform; "browser" renders every candidate.
-    fetcher: str = "http"
+    fetcher: Literal["http", "browser"] = "http"
     # Playwright storage-state paths; empty uses an anonymous context.
     browser_storage_state: Annotated[list[str], NoDecode] = []
 

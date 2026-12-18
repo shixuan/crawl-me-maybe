@@ -155,3 +155,10 @@ def test_settings_version():
 def test_invalid_snapshot(raw):
     with pytest.raises(ValueError, match="Invalid checkpoint for task other"):
         decode_checkpoint(raw, "other")
+
+
+def test_invalid_fetcher():
+    path = preset.save("news", Settings(prompt="news"))
+    path.write_text('{"prompt":"news","fetcher":"wrong"}')
+    with pytest.raises(ValueError, match="fetcher"):
+        preset.load("news")
