@@ -987,3 +987,28 @@ def test_run_missing_input(tmp_path, monkeypatch, flags):
         main()
     assert exc.value.code != 0
     assert not (tmp_path / "results").exists()
+
+
+def test_save_run_preset(tmp_path, monkeypatch):
+    from crawlme.config import presets
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "seeds.json"
+    path.write_text('{"seeds":["https://example.org/a,b"], "allowed_domains":["example.org"]}')
+    argv = ["crawl", "run", "news", "--seeds", str(path), "--save-preset", "weekly", "--draining"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+        main()
+    path.unlink()
+    saved = presets.load("weekly")
+    assert saved["seeds"] == ["https://example.org/a,b"]
+    assert saved["allowed_domains"] == ["example.org"]
+    assert saved["max_pages"] == 0
+
+    argv = ["crawl", "run", "--preset", "weekly", "--page-budget", "8", "--save-preset", "copy"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+        main()
+    assert presets.load("copy")["max_pages"] == 8
+    assert presets.load("weekly") == saved
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl") as create, pytest.raises(SystemExit):
+        main()
+    create.assert_not_called()

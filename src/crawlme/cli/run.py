@@ -104,6 +104,10 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if cfg.since is not None:
         goal.since = read_cutoff(cfg.since, flag="--since")
 
+    if args.save_preset is not None:
+        path = presets.save(args.save_preset, cfg)
+        print(f"Saved preset {args.save_preset} to {path}")
+
     task = Task(goal_id=goal.goal_id)
     pipeline = create_crawl(
         cfg,

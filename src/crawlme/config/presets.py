@@ -60,12 +60,14 @@ def save(name: str, settings: Settings) -> Path:
     if not settings.prompt.strip():
         raise ValueError("Cannot save a preset without a prompt.")
     content = json.dumps(settings.preset_dump(), ensure_ascii=False, indent=2)
-    path.parent.mkdir(parents=True, exist_ok=True)
     try:
+        path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("x", encoding="utf-8") as file:
             file.write(content + "\n")
     except FileExistsError as exc:
         raise ValueError(f"Preset {name!r} already exists. Choose another name or delete it first.") from exc
+    except OSError as exc:
+        raise ValueError(f"Cannot save preset {name!r}: {exc}") from exc
     return path
 
 
