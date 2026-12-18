@@ -59,7 +59,6 @@ def main() -> None:
     run_p.add_argument(
         "--dedup",
         choices=["on", "off"],
-        default="on",
         help="Group equivalent analyzed results after crawling (default: on)",
     )
     run_p.add_argument(

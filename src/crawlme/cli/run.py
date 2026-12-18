@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import logging
-from pathlib import Path
+from typing import Any
 
 from crawlme.browser import BrowserSession
 from crawlme.cli.cutoff import read_cutoff
@@ -25,42 +25,60 @@ from crawlme.seeds.sources import make_candidates, read_seeds
 logger = logging.getLogger(__name__)
 
 
-async def cmd_run(args: argparse.Namespace) -> Report:
-    """Run one crawl task from the parsed ``crawl run`` arguments."""
-    cfg = Settings()
-    # Flags override env/defaults (see config.py for the layering).
-    if args.result_dir is not None:
-        cfg.result_dir = Path(args.result_dir)
-    if args.ignore_robots:
-        cfg.ignore_robots = True
-    if args.recall:
-        cfg.recall = True
-    if args.analysis == "off":
-        cfg.analysis_enabled = False
-    if args.analyzer_max_chars is not None:
-        cfg.analyzer_max_chars = args.analyzer_max_chars
-    if args.fetcher is not None:
-        cfg.fetcher = args.fetcher
-    if args.expand_seeds:
-        cfg.expand_seeds = True
+def _settings(args: argparse.Namespace) -> Settings:
+    """Resolve explicit run inputs before constructing the goal or starting discovery."""
+    values: dict[str, Any] = {"prompt": args.prompt}
+    for key in (
+        "result_dir",
+        "max_pages",
+        "max_tokens",
+        "max_relevant",
+        "depth_limit",
+        "domain_budget",
+        "since",
+        "analyzer_max_chars",
+        "fetcher",
+        "log_level",
+    ):
+        if (value := getattr(args, key)) is not None:
+            values[key] = value
+    for key in ("ignore_robots", "recall", "expand_seeds"):
+        if getattr(args, key):
+            values[key] = True
+    if args.max_duration is not None:
+        values["max_duration_sec"] = args.max_duration
+    if args.draining:
+        if args.max_pages is not None and args.max_pages > 0:
+            raise ValueError("--draining and --max-pages are mutually exclusive")
+        values["max_pages"] = 0
+    if args.analysis is not None:
+        values["analysis_enabled"] = args.analysis == "on"
+    if args.dedup is not None:
+        values["dedup_enabled"] = args.dedup == "on"
     if args.session is not None:
-        # A session supplies browser state without forcing browser fetching for every URL.
-        cfg.browser_storage_state = args.session
-    if args.log_level is not None:
-        cfg.log_level = args.log_level
-    # Apply final CLI settings even if logging was already configured.
+        values["browser_storage_state"] = args.session
+        if args.domain_budget is None:
+            values["domain_budget"] = 0
+    if args.seeds is not None:
+        values["seeds"], domains = read_seeds(args.seeds)
+        if domains is not None:
+            values["allowed_domains"] = domains
+    if args.allowed_domains:
+        values["allowed_domains"] = _split(args.allowed_domains)
+    if args.platform:
+        values["expand_seeds"] = True
+        values["search_platforms"] = list(dict.fromkeys(_split(args.platform)))
+    return Settings(**values)
+
+
+async def cmd_run(args: argparse.Namespace) -> Report:
+    """Run one crawl task from the parsed command arguments."""
+    cfg = _settings(args)
     setup_logging(cfg, force=True)
-    platforms = list(dict.fromkeys(_split(getattr(args, "platform", None))))
+    platforms = cfg.search_platforms
     unknown = set(platforms) - FEEDS.keys()
     if unknown:
         raise ValueError(f"Unknown search platforms: {', '.join(sorted(unknown))}. Choose from: {', '.join(FEEDS)}")
-    if platforms:
-        cfg.expand_seeds = True
-        cfg.search_platforms = platforms
-    if args.seeds is not None:
-        cfg.seeds, cfg.allowed_domains = read_seeds(args.seeds)
-    if args.allowed_domains:
-        cfg.allowed_domains = _split(args.allowed_domains)
     seeds = cfg.seeds
     search: list[str] = []
     if cfg.expand_seeds:
@@ -78,38 +96,17 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if missing:
         raise ValueError(session_advice(missing, cfg.browser_storage_state))
     _check_extras(cfg, explicit_session=bool(args.session))
-    goal = Goal(prompt=args.prompt)
-    if args.draining:
-        if args.max_pages is not None and args.max_pages > 0:
-            raise ValueError("--draining and --max-pages are mutually exclusive")
-        goal.max_pages = 0
-    elif args.max_pages is not None:
-        goal.max_pages = args.max_pages
-    goal.recall = cfg.recall
-    if args.max_relevant is not None:
-        goal.max_relevant = args.max_relevant
-    if args.max_tokens is not None:
-        goal.max_tokens = args.max_tokens
-    if args.max_duration is not None:
-        goal.max_duration_sec = args.max_duration
-    # Disable the default domain ceiling for session-based runs on a shared host.
-    if args.session and args.domain_budget is None:
-        args.domain_budget = 0
-        logger.debug("run.platform domain_budget=%d", args.domain_budget)
-    if args.depth_limit is not None:
-        goal.depth_limit = args.depth_limit
-    if args.domain_budget is not None:
-        goal.domain_budget = args.domain_budget
-    if args.since is not None:
-        goal.since = read_cutoff(args.since, flag="--since")
+    goal = Goal.from_settings(cfg)
+    if cfg.since is not None:
+        goal.since = read_cutoff(cfg.since, flag="--since")
 
     task = Task(goal_id=goal.goal_id)
     pipeline = create_crawl(
         cfg,
         goal=goal,
         session=session,
-        ranking_enabled=True,
-        dedup_enabled=getattr(args, "dedup", "on") == "on",
+        ranking_enabled=cfg.ranking_enabled,
+        dedup_enabled=cfg.dedup_enabled,
     )
     engine = create_engine(pipeline, monitor=create_monitor(pipeline), checkpoint=pipeline.save_checkpoint)
     # The run dir exists now: log to its file from here on, so the
@@ -121,13 +118,9 @@ async def cmd_run(args: argparse.Namespace) -> Report:
         goal,
         candidates,
         allowed_domains=set(cfg.allowed_domains) if cfg.allowed_domains is not None else None,
-        preserve_since=args.since is not None,
+        preserve_since=cfg.since is not None,
     )
-
-    logger.info(
-        "looking for: %s",
-        args.prompt,
-    )
+    logger.info("looking for: %s", cfg.prompt)
 
     await engine.run(CrawlInput(goal, task))
     summary = pipeline.summary()

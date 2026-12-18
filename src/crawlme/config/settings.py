@@ -11,7 +11,6 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from crawlme.digest.fetcher.base import DEFAULT_UA
 
-
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -21,8 +20,19 @@ class Settings(BaseSettings):
 
     # Per-run settings
     result_dir: Path = Path("results")
+    prompt: str = ""
+    since: str | None = None
     seeds: list[str] = []
     allowed_domains: list[str] | None = None
+    max_pages: int = Field(default=500, ge=0)
+    max_tokens: int = Field(default=500_000, ge=0)
+    max_duration_sec: int = Field(default=3600, ge=0)
+    max_relevant: int = Field(default=0, ge=0)
+    relevance_threshold: float = Field(default=0.7, ge=0, le=1)
+    depth_limit: int = Field(default=5, ge=0)
+    domain_budget: int = Field(default=50, ge=0)
+    ranking_enabled: bool = True
+    dedup_enabled: bool = True
     ignore_robots: bool = False
     # Retain LLM rejections at low priority; deterministic filters still apply.
     recall: bool = False

@@ -37,7 +37,7 @@ def _inert_llm_ranker(monkeypatch):
     monkeypatch.setattr(LLMRanker, "from_settings", classmethod(_inert))
 
 
-@pytest.mark.parametrize("flags, expected", [([], "on"), (["--dedup", "on"], "on"), (["--dedup", "off"], "off")])
+@pytest.mark.parametrize("flags, expected", [([], None), (["--dedup", "on"], "on"), (["--dedup", "off"], "off")])
 def test_dedup_flag(flags, expected):
     with (
         patch("sys.argv", ["crawl", "run", "test", *flags]),
@@ -319,8 +319,12 @@ def test_seeds_file(tmp_path):
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
         main()
     cfg = captured["cfg"]
+    assert cfg.prompt == "news"
     assert cfg.seeds == ["https://example.com/a,b"]
     assert cfg.allowed_domains == ["example.com"]
+    assert cfg.since == "7 days"
+    assert cfg.max_pages == 0
+    assert not cfg.dedup_enabled
 
 
 def test_recall_flag(tmp_path):
