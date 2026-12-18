@@ -26,7 +26,7 @@ def _modules(probe, *args):
     return set(json.loads(result.stdout.splitlines()[-1]))
 
 
-@pytest.mark.parametrize("args", [("--help",), ("list",)])
+@pytest.mark.parametrize("args", [("--help",), ("list",), ("preset", "list")])
 def test_light_commands(tmp_path, args):
     if args == ("list",):
         args = (*args, "--result-dir", str(tmp_path))

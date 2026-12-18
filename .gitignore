@@ -23,3 +23,6 @@ docs/*
 *session*.json
 *cookies*.json
 .auth/
+
+# Local crawl presets
+.crawlme/presets/

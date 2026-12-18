@@ -63,6 +63,9 @@ CHECKPOINT_FIELDS = frozenset(
 )
 
 
+PRESET_FIELDS = CHECKPOINT_FIELDS - {"result_dir", "llm_model"}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -151,6 +154,9 @@ class Settings(BaseSettings):
                 return json.loads(value)
             return [value] if value else []
         return value
+
+    def preset_dump(self) -> dict[str, Any]:
+        return self.model_dump(mode="json", include=set(PRESET_FIELDS))
 
     def checkpoint_dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json", include=set(CHECKPOINT_FIELDS))

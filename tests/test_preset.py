@@ -1,0 +1,157 @@
+"""Preset CLI with temporary run databases and local files."""
+
+import json
+import sqlite3
+import sys
+from contextlib import closing
+
+import pytest
+
+from crawlme.checkpoint import VERSION, decode_checkpoint
+from crawlme.cli import main
+from crawlme.config import Settings, presets
+
+
+@pytest.fixture(autouse=True)
+def workspace(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+
+def _preset(monkeypatch, *args):
+    monkeypatch.setattr(sys, "argv", ["crawl", "preset", *args])
+    main()
+
+
+def test_preset_commands(tmp_path, monkeypatch, capsys):
+    root = tmp_path / "runs"
+    folder = root / "run" / "db"
+    folder.mkdir(parents=True)
+    db = folder / "crawl.db"
+    config = Settings(
+        prompt="news",
+        since="7 days",
+        seeds=["https://example.org/a,b"],
+        max_pages=0,
+        analysis_enabled=False,
+        llm_api_key="private",
+        llm_base_url="https://private",
+        llm_model="local",
+        llm_analyze_reasoning_effort="high",
+        llm_dedup_reasoning_effort="low",
+        llm_concurrency=11,
+        fetch_concurrency=12,
+        fetch_timeout_read=45,
+        fetch_max_retries=4,
+        expand_search_count=6,
+        browser_storage_state=["ig-session.json"],
+    )
+    snapshot = {"version": VERSION, "task": {"task_id": "original"}, "settings": config.checkpoint_dump()}
+    assert "private" not in json.dumps(snapshot)
+    assert snapshot["settings"]["llm_model"] == "local"
+    with closing(sqlite3.connect(db)) as con:
+        con.execute("CREATE TABLE tasks (task_id)")
+        con.execute("INSERT INTO tasks VALUES ('original')")
+        con.execute("CREATE TABLE checkpoints (checkpoint_id, checkpoint_json)")
+        con.execute("INSERT INTO checkpoints VALUES (?, ?)", ("original-latest", json.dumps(snapshot)))
+        con.commit()
+    _preset(monkeypatch, "save", "weekly", "--from-task", "original", "--result-dir", str(root))
+    db.unlink()
+    capsys.readouterr()
+    _preset(monkeypatch, "list")
+    assert capsys.readouterr().out.strip() == "weekly"
+    _preset(monkeypatch, "show", "weekly")
+    data = json.loads(capsys.readouterr().out)
+    assert data == config.preset_dump()
+    assert data["seeds"] == config.seeds
+    assert data["since"] == "7 days"
+    assert data["max_pages"] == 0
+    assert not data["analysis_enabled"]
+    assert data["browser_storage_state"] == ["ig-session.json"]
+    assert data["llm_analyze_reasoning_effort"] == "high"
+    assert data["llm_dedup_reasoning_effort"] == "low"
+    assert data["fetch_concurrency"] == 12
+    assert data == {k: v for k, v in snapshot["settings"].items() if k not in {"llm_model", "result_dir"}}
+    assert not {"llm_model", "llm_api_key", "llm_base_url", "result_dir"} & data.keys()
+    _preset(monkeypatch, "delete", "weekly")
+    assert not presets.names()
+
+
+def test_old_task(tmp_path, monkeypatch, capsys):
+    folder = tmp_path / "old" / "db"
+    folder.mkdir(parents=True)
+    with closing(sqlite3.connect(folder / "crawl.db")) as con:
+        con.execute("CREATE TABLE tasks (task_id)")
+        con.execute("INSERT INTO tasks VALUES ('old')")
+        con.execute("CREATE TABLE checkpoints (checkpoint_id, checkpoint_json)")
+        con.commit()
+    with pytest.raises(SystemExit) as exc:
+        _preset(monkeypatch, "save", "news", "--from-task", "old", "--result-dir", str(tmp_path))
+    assert exc.value.code == 1
+    assert "no saved checkpoint" in capsys.readouterr().err
+    assert not presets.names()
+
+
+def test_preset_conflict():
+    original = Settings(prompt="news")
+    presets.save("news", original)
+    with pytest.raises(ValueError, match="already exists"):
+        presets.save("news", Settings(prompt="changed"))
+    assert presets.load("news") == original.preset_dump()
+
+
+@pytest.mark.parametrize("name", ["../other", "other/name", "other.json", ".", ""])
+def test_preset_name(name):
+    with pytest.raises(ValueError):
+        presets.save(name, Settings(prompt="news"))
+
+
+def test_bad_preset():
+    path = presets.save("news", Settings(prompt="news"))
+    path.write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="invalid"):
+        presets.load("news")
+    presets.delete("news")
+    with pytest.raises(ValueError, match="not found"):
+        presets.load("news")
+
+
+def _snapshot(settings, version=VERSION):
+    return json.dumps({"version": version, "task": {"task_id": "test"}, "settings": settings})
+
+
+@pytest.mark.parametrize("key", ["llm_api_key", "llm_base_url", "unknown"])
+def test_private_settings(key):
+    path = presets.save("news", Settings(prompt="news"))
+    injected = {"prompt": "news", key: "private"}
+    path.write_text(json.dumps(injected), encoding="utf-8")
+    with pytest.raises(ValueError, match="unsupported"):
+        presets.load("news")
+    with pytest.raises(ValueError, match="Invalid checkpoint"):
+        decode_checkpoint(_snapshot({**Settings().checkpoint_dump(), **injected}), "test")
+
+
+def test_new_settings_stay_local():
+    class Extended(Settings):
+        future_key: str = "private"
+
+    settings = Extended(prompt="news")
+    assert "future_key" not in settings.checkpoint_dump()
+    assert "future_key" not in settings.preset_dump()
+
+
+def test_incomplete_checkpoint():
+    saved = Settings(prompt="news").checkpoint_dump()
+    del saved["seeds"]
+    with pytest.raises(ValueError, match="Invalid checkpoint"):
+        decode_checkpoint(_snapshot(saved), "test")
+
+
+def test_settings_version():
+    with pytest.raises(ValueError, match="unsupported checkpoint version"):
+        decode_checkpoint(_snapshot(Settings().checkpoint_dump(), VERSION - 1), "test")
+
+
+@pytest.mark.parametrize("raw", ["{", _snapshot({})])
+def test_invalid_snapshot(raw):
+    with pytest.raises(ValueError, match="Invalid checkpoint for task other"):
+        decode_checkpoint(raw, "other")

@@ -130,6 +130,18 @@ def main() -> None:
         "--result-dir", type=Path, help="Directory containing runs (default: configured result directory)"
     )
 
+    preset_p = sub.add_parser("preset", help="Manage saved crawl configurations")
+    actions = preset_p.add_subparsers(dest="action", required=True)
+    actions.add_parser("list", help="List saved preset names")
+    show = actions.add_parser("show", help="Print a preset as JSON")
+    show.add_argument("name")
+    save = actions.add_parser("save", help="Save the original configuration of a task")
+    save.add_argument("name")
+    save.add_argument("--from-task", required=True, metavar="TASK_ID")
+    save.add_argument("--result-dir", type=Path, help="Directory containing runs")
+    delete = actions.add_parser("delete", help="Delete a preset without deleting any runs")
+    delete.add_argument("name")
+
     # inspect ---------------------------------------------------------
     inspect_p = sub.add_parser("inspect", help="Inspect a task's results")
     inspect_p.add_argument("task_id", help="Task ID")
@@ -255,6 +267,10 @@ async def _dispatch(args: argparse.Namespace) -> None:
             from crawlme.cli.list import cmd_list
 
             return await cmd_list(args)
+        if args.command == "preset":
+            from crawlme.cli.preset import cmd_preset
+
+            return await cmd_preset(args)
         if args.command == "inspect":
             from crawlme.cli.inspect import cmd_inspect
 
