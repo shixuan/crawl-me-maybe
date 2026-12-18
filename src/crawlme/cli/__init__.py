@@ -27,7 +27,8 @@ def main() -> None:
 
     # run -------------------------------------------------------------
     run_p = sub.add_parser("run", help="Start a crawl task")
-    run_p.add_argument("prompt", help="Crawl goal description")
+    run_p.add_argument("prompt", nargs="?", help="Crawl goal description (overrides the preset prompt)")
+    run_p.add_argument("--preset", metavar="NAME", help="Start from a saved preset and override it with run options")
     run_p.add_argument(
         "--max-relevant",
         type=int,
@@ -99,7 +100,7 @@ def main() -> None:
     )
     run_p.add_argument(
         "--recall",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Diagnostic: keep what the ranker rejected, ranked last, so a run can "
         "measure whether the rejections were right. Spends the tail of the budget "
         "on them, so leave it off when you want results rather than an answer "
@@ -107,7 +108,7 @@ def main() -> None:
     )
     run_p.add_argument(
         "--expand-seeds",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
         help="Let the model name more sources of the same kind, verified before use",
     )
     run_p.add_argument(
@@ -115,8 +116,10 @@ def main() -> None:
         help=f"Comma-separated platforms to search without seeds ({', '.join(sorted(FEED_NAMES))}). "
         "Enables seed expansion; supplied seeds take precedence",
     )
-    run_p.add_argument("--enhance-seeds", dest="expand_seeds", action="store_true", help=argparse.SUPPRESS)
-    run_p.add_argument("--ignore-robots", action="store_true", help="Bypass robots.txt checks")
+    run_p.add_argument(
+        "--enhance-seeds", dest="expand_seeds", action="store_true", default=None, help=argparse.SUPPRESS
+    )
+    run_p.add_argument("--ignore-robots", action=argparse.BooleanOptionalAction, help="Bypass robots.txt checks")
     run_p.add_argument("--domain-budget", type=int, help="Max pages per domain")
     run_p.add_argument(
         "--log-level",
@@ -205,6 +208,8 @@ def main() -> None:
     session.add_arguments(sub)
 
     args = parser.parse_args()
+    if args.command == "run" and args.prompt is None and args.preset is None:
+        run_p.error("provide a prompt or --preset NAME")
     if args.command is None:
         parser.print_help()
         sys.exit(1)

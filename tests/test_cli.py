@@ -922,3 +922,68 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
     search = _build_seed_expander(restored, storage_state=state)._search
     assert search._missing_session is None
     assert search._fetcher_factory()._storage_state is state
+
+
+def test_run_preset(tmp_path, monkeypatch):
+    from crawlme.config import Settings, presets
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LLM_MODEL", "current")
+    monkeypatch.setenv("FETCH_CONCURRENCY", "3")
+    config = Settings(
+        prompt="news",
+        seeds=["https://example.com/a,b"],
+        max_pages=13,
+        since="7 days",
+        ignore_robots=True,
+        fetch_concurrency=9,
+        llm_model="previous",
+        llm_analyze_reasoning_effort="high",
+        browser_storage_state=[],
+    )
+    path = presets.save("weekly", config)
+    before = path.read_bytes()
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "--preset", "weekly"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.prompt == "news"
+    assert cfg.llm_model == "current"
+    assert cfg.fetch_concurrency == 9
+    assert cfg.llm_analyze_reasoning_effort == "high"
+    assert cfg.seeds == config.seeds
+    assert captured["goal"].since is not None
+    assert captured["goal"].max_pages == 13
+
+    argv = [
+        "crawl",
+        "run",
+        "updates",
+        "--preset",
+        "weekly",
+        "--page-budget",
+        "0",
+        "--no-ignore-robots",
+        "--dedup",
+        "off",
+    ]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.prompt == "updates"
+    assert not cfg.ignore_robots
+    assert not cfg.dedup_enabled
+    assert cfg.max_pages == 0
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("flags", [[], ["--preset", "unknown"]])
+def test_run_missing_input(tmp_path, monkeypatch, flags):
+    monkeypatch.chdir(tmp_path)
+    with patch("sys.argv", ["crawl", "run", *flags]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code != 0
+    assert not (tmp_path / "results").exists()

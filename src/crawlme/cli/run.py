@@ -10,7 +10,7 @@ from typing import Any
 from crawlme.browser import BrowserSession
 from crawlme.cli.cutoff import read_cutoff
 from crawlme.cli.report import Report, make_report, session_advice
-from crawlme.config import Settings
+from crawlme.config import Settings, presets
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
 from crawlme.platforms import FEEDS, resolve_sessions
@@ -27,8 +27,15 @@ logger = logging.getLogger(__name__)
 
 def _settings(args: argparse.Namespace) -> Settings:
     """Resolve explicit run inputs before constructing the goal or starting discovery."""
-    values: dict[str, Any] = {"prompt": args.prompt}
+    values: dict[str, Any] = presets.load(args.preset) if args.preset is not None else {}
+    if args.prompt is not None:
+        if not args.prompt.strip():
+            raise ValueError("Enter a non-empty crawl prompt.")
+        values["prompt"] = args.prompt
     for key in (
+        "ignore_robots",
+        "recall",
+        "expand_seeds",
         "result_dir",
         "max_pages",
         "max_tokens",
@@ -42,9 +49,6 @@ def _settings(args: argparse.Namespace) -> Settings:
     ):
         if (value := getattr(args, key)) is not None:
             values[key] = value
-    for key in ("ignore_robots", "recall", "expand_seeds"):
-        if getattr(args, key):
-            values[key] = True
     if args.max_duration is not None:
         values["max_duration_sec"] = args.max_duration
     if args.draining:
@@ -57,7 +61,7 @@ def _settings(args: argparse.Namespace) -> Settings:
         values["dedup_enabled"] = args.dedup == "on"
     if args.session is not None:
         values["browser_storage_state"] = args.session
-        if args.domain_budget is None:
+        if "domain_budget" not in values:
             values["domain_budget"] = 0
     if args.seeds is not None:
         values["seeds"], domains = read_seeds(args.seeds)

@@ -40,6 +40,8 @@ def load(name: str) -> dict[str, Any]:
         data = json.loads(_path(name).read_bytes())
     except FileNotFoundError as exc:
         raise ValueError(f"Preset {name!r} not found.") from exc
+    except OSError as exc:
+        raise ValueError(f"Cannot read preset {name!r}: {exc}") from exc
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"Preset {name!r} contains invalid JSON.") from exc
     if not isinstance(data, dict) or not data.keys() <= PRESET_FIELDS:
