@@ -39,6 +39,14 @@ def frontier() -> Frontier:
 
 
 @pytest.mark.asyncio
+async def test_clock_rollback(frontier):
+    item = _item()
+    await frontier.push_batch([item])
+    earlier = item.enqueued_at - datetime.timedelta(seconds=3)
+    assert await frontier.pop_next(now=earlier) == item
+
+
+@pytest.mark.asyncio
 async def test_pop_gated(frontier):
     future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
 
