@@ -166,13 +166,20 @@ async def test_reject_checkpoint(tmp_path, capsys, monkeypatch, payload):
     assert message in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("case", ["valid", "missing", "invalid", "expired"])
-async def test_resume_saved_session_and_override(tmp_path, capsys, monkeypatch, case):
+@pytest.mark.parametrize("case", ["valid", "missing", "invalid", "expired", "default"])
+async def test_resume_session(tmp_path, capsys, monkeypatch, case):
+    monkeypatch.chdir(tmp_path)
     storage = Storage.create(tmp_path)
     await storage.start()
     storage.save_task({"task_id": "test", "state": "INTERRUPTED"})
     saved = tmp_path / "saved.json"
+    if case == "default":
+        saved = tmp_path / ".crawlme" / "ig-session.json"
+        saved.parent.mkdir()
     cookie = {"name": "id", "value": "x", "domain": ".instagram.com"}
+    if case == "valid":
+        # The original Instagram seed may already be done when only Reddit work remains.
+        cookie["domain"] = ".reddit.com"
     if case == "expired":
         cookie["expires"] = 1
     if case != "missing":
@@ -181,7 +188,11 @@ async def test_resume_saved_session_and_override(tmp_path, capsys, monkeypatch, 
         "version": VERSION,
         "task": {"task_id": "test", "goal_id": "goal"},
         "goal": {"goal_id": "goal", "prompt": "coffee"},
-        "settings": Settings(prompt="coffee", browser_storage_state=[str(saved)]).checkpoint_dump(),
+        "settings": Settings(
+            prompt="coffee",
+            seeds=["https://instagram.com/coffee/"],
+            browser_storage_state=[] if case == "default" else [str(saved)],
+        ).checkpoint_dump(),
         "analysis": False,
         "ranking": False,
         "dedup": False,
@@ -191,10 +202,10 @@ async def test_resume_saved_session_and_override(tmp_path, capsys, monkeypatch, 
     args = argparse.Namespace(command="resume", task_id="test", result_dir=str(tmp_path), log_level=None, session=None)
     factory = MagicMock(side_effect=RuntimeError("stop before engine startup"))
     monkeypatch.setattr("crawlme.cli.resume.create_crawl", factory)
-    if case == "valid":
+    if case in {"valid", "default"}:
         with pytest.raises(RuntimeError, match="stop before engine startup"):
             await _dispatch(args)
-        assert factory.call_args.args[0].browser_storage_state == [str(saved)]
+        assert [os.path.abspath(path) for path in factory.call_args.args[0].browser_storage_state] == [str(saved)]
         assert factory.call_args.kwargs["session"].storage_state["cookies"] == [cookie]
         return
     with pytest.raises(SystemExit):

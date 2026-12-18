@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from pathlib import Path
 
 from crawlme.browser import BrowserSession
@@ -13,7 +14,7 @@ from crawlme.goals import Goal
 from crawlme.logging import setup_logging
 from crawlme.persist import Lock, Storage
 from crawlme.persist.read import find_run_dir
-from crawlme.platforms import FEEDS
+from crawlme.platforms import FEEDS, resolve_sessions, session_path
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
@@ -54,7 +55,12 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         cfg.analysis_enabled = payload["analysis"]
         if args.session is not None:
             cfg.browser_storage_state = args.session
-        session, _ = BrowserSession.prepare(cfg.browser_storage_state, requirements={})
+        elif not cfg.browser_storage_state:
+            required = resolve_sessions(cfg.seeds, search_platforms=[])
+            cfg.browser_storage_state = [path for path in map(session_path, required) if Path(path).is_file()]
+            if cfg.browser_storage_state:
+                logging.getLogger(__name__).info("using saved sessions: %s", ", ".join(cfg.browser_storage_state))
+        session = BrowserSession.load(cfg.browser_storage_state)
         pipeline = create_crawl(
             cfg,
             goal=goal,
