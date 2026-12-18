@@ -99,7 +99,7 @@ def main() -> None:
         nargs="+",
         action="extend",
         default=None,
-        help="One or more Playwright storage_state JSON files; later files override duplicate entries",
+        help="Session files (default: required logins in .crawlme). Later files override duplicate entries",
     )
     run_p.add_argument(
         "--recall",

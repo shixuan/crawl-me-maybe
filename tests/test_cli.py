@@ -456,7 +456,8 @@ def test_session_file_error(tmp_path, capsys, _installed, content, message):
 
 
 @pytest.mark.parametrize("file", [False, True])
-def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch, file):
+def test_missing_instagram(tmp_path, capsys, monkeypatch, file):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
     seeds = "https://www.instagram.com/cafe/"
     if file:
@@ -515,7 +516,8 @@ def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed)
     assert captured["cfg"].browser_storage_state == [instagram, str(reddit)]
 
 
-def test_reddit_fetch_without_search(monkeypatch):
+def test_reddit_fetch_without_search(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
     monkeypatch.setenv("EXPAND_SEEDS", "false")
@@ -877,7 +879,8 @@ def no_cli_monitor(monkeypatch):
     "seeds, conflict",
     [(None, False), ("https://www.reddit.com/r/toronto/", False), ("https://example.com/", True)],
 )
-def test_platform_expansion_flags(seeds, conflict, monkeypatch):
+def test_platform_expansion_flags(tmp_path, seeds, conflict, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_BASE_URL", "")
     captured: dict = {}
@@ -1012,3 +1015,63 @@ def test_save_run_preset(tmp_path, monkeypatch):
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl") as create, pytest.raises(SystemExit):
         main()
     create.assert_not_called()
+
+
+@pytest.mark.parametrize("use_seeds", [False, True])
+def test_default_sessions(tmp_path, monkeypatch, _installed, use_seeds):
+    from crawlme.platforms import session_path
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    (tmp_path / ".crawlme").mkdir()
+    for name in ("instagram", "reddit"):
+        (tmp_path / session_path(name)).write_text(
+            json.dumps({"cookies": [{"domain": f".{name}.com", "name": "id", "value": name}]})
+        )
+    flags = ["--platform", "instagram,reddit"]
+    if use_seeds:
+        flags = ["--seeds", "https://instagram.com/a/,https://reddit.com/r/coffee/"]
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", *flags]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    expected = {"instagram"} if use_seeds else {"instagram", "reddit"}
+    assert set(captured["cfg"].browser_storage_state) == {session_path(name) for name in expected}
+    assert captured["goal"].domain_budget == 0
+    cookies = captured["overrides"]["session"].storage_state["cookies"]
+    assert {cookie["value"] for cookie in cookies} == expected
+
+
+def test_skip_unrelated_sessions(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text("invalid")
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    assert not captured["cfg"].browser_storage_state
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_session_precedence(tmp_path, monkeypatch, _installed, explicit):
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text("invalid")
+    custom = _session(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]" if explicit else custom)
+    argv = ["crawl", "run", "news", "--seeds", "https://instagram.com/a/"]
+    if explicit:
+        argv.extend(["--session", custom])
+    captured = {}
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    assert captured["cfg"].browser_storage_state == [custom]

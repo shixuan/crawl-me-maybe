@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import logging
+from pathlib import Path
 from typing import Any
 
 from crawlme.browser import BrowserSession
@@ -13,7 +14,7 @@ from crawlme.cli.report import Report, make_report, session_advice
 from crawlme.config import Settings, presets
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
-from crawlme.platforms import FEEDS, resolve_sessions
+from crawlme.platforms import FEEDS, resolve_sessions, session_path
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
@@ -61,8 +62,6 @@ def _settings(args: argparse.Namespace) -> Settings:
         values["dedup_enabled"] = args.dedup == "on"
     if args.session is not None:
         values["browser_storage_state"] = args.session
-        if "domain_budget" not in values:
-            values["domain_budget"] = 0
     if args.seeds is not None:
         values["seeds"], domains = read_seeds(args.seeds)
         if domains is not None:
@@ -96,6 +95,12 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if not cfg.expand_seeds_count or not (cfg.llm_api_key or cfg.llm_base_url):
         search = []
     required = resolve_sessions(seeds, search)
+    if not cfg.browser_storage_state:
+        cfg.browser_storage_state = [path for path in map(session_path, required) if Path(path).is_file()]
+        if cfg.browser_storage_state:
+            logger.info("using saved sessions: %s", ", ".join(cfg.browser_storage_state))
+    if cfg.browser_storage_state and "domain_budget" not in cfg.model_fields_set:
+        cfg.domain_budget = 0
     session, missing = BrowserSession.prepare(cfg.browser_storage_state, required)
     if missing:
         raise ValueError(session_advice(missing, cfg.browser_storage_state))
@@ -151,7 +156,7 @@ def _check_extras(cfg: Settings, *, explicit_session: bool = False) -> None:
         wanted.append(("feedparser", "a feed among the seeds"))
     # Explicit browser use can be checked before creating a run.
     if cfg.browser_storage_state:
-        wanted.append(("playwright", "--session" if explicit_session else "BROWSER_STORAGE_STATE"))
+        wanted.append(("playwright", "--session" if explicit_session else "saved browser session"))
     elif cfg.fetcher == "browser":
         wanted.append(("playwright", "--fetcher browser"))
     missing = [(m, flag) for m, flag in wanted if importlib.util.find_spec(m) is None]

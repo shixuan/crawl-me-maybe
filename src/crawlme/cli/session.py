@@ -178,7 +178,10 @@ async def cmd_session(args: argparse.Namespace) -> None:
         sys.exit(1)
     hosts = sorted({c.get("domain", "") for c in state.get("cookies", [])})
     print(f"saved {out}  ({len(state['cookies'])} cookies from {', '.join(h for h in hosts if h)})")
-    print(f'use it with:  crawl run "<prompt>" --seeds <url> --session {out}')
+    if out == Path(session_path(args.feed)):
+        print(f"crawl run uses this file when {args.feed} requires login and no session is configured.")
+    else:
+        print(f'use it with:  crawl run "<prompt>" --seeds <url> --session {out}')
 
 
 def add_arguments(sub: Any) -> None:
