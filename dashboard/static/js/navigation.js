@@ -27,10 +27,13 @@ export function bindNavigation(initializers) {
   history.scrollRestoration = "manual";
 
   function navigate() {
-    const route = location.hash.slice(2) || "dashboard";
+    const route = location.hash.slice(2).split("?")[0] || "dashboard";
     const next = pages.has(route) ? route : "dashboard";
-    if (location.hash && location.hash !== `#/${next}`) history.replaceState(null, "", `#/${next}`);
-    if (next === current) return;
+    if (location.hash && !pages.has(route)) history.replaceState(null, "", `#/${next}`);
+    if (next === current) {
+      pages.get(next).dispatchEvent(new Event("revisit"));
+      return;
+    }
     // Browser history can change the page while a modal is still open.
     for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
 
@@ -47,7 +50,7 @@ export function bindNavigation(initializers) {
     if (!positions.has(next)) initializers[next]?.();
     else page.dispatchEvent(new Event("revisit"));
     current = next;
-    window.scrollTo(0, positions.get(next) ?? 0);
+    window.scrollTo(0, location.hash.includes("?task=") ? 0 : positions.get(next) ?? 0);
   }
 
   window.addEventListener("hashchange", navigate);

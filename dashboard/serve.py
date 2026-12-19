@@ -149,7 +149,8 @@ class Handler(LocalHandler):
             self._json({"error": str(error)}, 400)
 
     def do_POST(self) -> None:
-        if self.path not in {"/api/jobs", "/api/presets"} and not self.path.startswith("/api/settings/"):
+        jobs = {"/api/jobs", "/api/jobs/resume", "/api/jobs/stop"}
+        if self.path not in jobs and self.path != "/api/presets" and not self.path.startswith("/api/settings/"):
             self._json({"error": "no such endpoint"}, 404)
             return
         if not self._authorized():
@@ -178,15 +179,20 @@ class Handler(LocalHandler):
             except OSError:
                 self._json({"error": "Cannot access saved presets."}, 500)
             return
-        if self.path == "/api/jobs":
+        if self.path in jobs:
             try:
-                self.jobs.start(data, self.results_dir)
+                if self.path == "/api/jobs/stop":
+                    if type(data.get("id")) is not int:
+                        raise ValueError("Missing job ID.")
+                    self.jobs.stop(data["id"])
+                else:
+                    self.jobs.start(data, self.results_dir, resume=self.path == "/api/jobs/resume")
             except BusyError as error:
                 self._json({"error": str(error)}, 409)
             except ValueError as error:
                 self._json({"error": str(error)}, 400)
             except OSError:
-                self._json({"error": "Could not start the crawl process."}, 500)
+                self._json({"error": "Could not control the crawl process."}, 500)
             else:
                 self._json(self.jobs.status(), 202)
             return
@@ -198,7 +204,21 @@ class Handler(LocalHandler):
             self._json({"state": "ready"})
             return
         if path == "/api/jobs":
-            self._json(self.jobs.status())
+            self._json({**self.jobs.status(), "token": self.token})
+            return
+        if path == "/api/jobs/resume":
+            from crawlme.logging.config import LOG_LEVELS
+            from dashboard.reader import list_runs
+            from scripts.wizard.session import session_options
+
+            self._json(
+                {
+                    "runs": list_runs(self.results_dir, resumable_only=True),
+                    "sessions": session_options(),
+                    "levels": LOG_LEVELS,
+                    "token": self.token,
+                }
+            )
             return
         if path == "/api/crawl-options":
             from dashboard.crawls import options

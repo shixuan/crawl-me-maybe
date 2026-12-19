@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -12,10 +13,62 @@ from crawlme.analysis import CLASSIFICATIONS
 from crawlme.dedup.grouper import fingerprint
 from crawlme.persist import queries
 from crawlme.persist.read import connect, has_items, has_sources, read_items
+from crawlme.runtime.events import EventType
 from crawlme.util.dates import group_of
 
 
-def list_runs(results_dir: Path) -> list[dict[str, Any]]:
+def read_progress(run_dir: Path, task_id: str) -> dict[str, Any]:
+    """Read the latest committed counters, including work after the final checkpoint."""
+    try:
+        with closing(connect(run_dir / "db" / "crawl.db")) as con:
+            con.execute("BEGIN")
+            task = con.execute("SELECT state, counters FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            if task is None:
+                return {}
+            if task["state"] == "RUNNING":
+                event = con.execute(
+                    "SELECT payload_json FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1",
+                    (task_id, EventType.CHECKPOINT_SAVED),
+                ).fetchone()
+                if event is None:
+                    return {}
+                counters = json.loads(event[0])
+            else:
+                counters = json.loads(task["counters"])
+    except (sqlite3.Error, json.JSONDecodeError):
+        # During startup the database or its schema may not exist yet.
+        return {}
+    return {
+        "task_state": task["state"],
+        "seconds": counters.get("duration_sec"),
+        "pages_fetched": counters.get("pages_fetched"),
+        "tokens_used": counters.get("tokens_used"),
+    }
+
+
+def _can_resume(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> bool:
+    from crawlme.checkpoint import decode_checkpoint
+    from crawlme.persist import Lock
+    from crawlme.runtime.task import RESUMABLE
+
+    if "state" not in task.keys() or task["state"] not in RESUMABLE:
+        return False
+    try:
+        # Even a task marked interrupted can still be flushing its last writes.
+        lock = Lock(str(db))
+        if lock.path.exists():
+            lock.acquire()
+            lock.release()
+        row = con.execute(queries.CHECKPOINT, (task["task_id"] + "-latest",)).fetchone()
+        if row is None:
+            return False
+        decode_checkpoint(row[0], task["task_id"])
+    except (OSError, ValueError, sqlite3.Error):
+        return False
+    return True
+
+
+def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[str, Any]]:
     """List runs with readable databases, skipping incomplete or missing task records."""
     out: list[dict[str, Any]] = []
     for db in sorted(results_dir.glob("*/db/crawl.db"), reverse=True):
@@ -25,7 +78,7 @@ def list_runs(results_dir: Path) -> list[dict[str, Any]]:
             continue
         try:
             task = con.execute("SELECT * FROM tasks ORDER BY start_at DESC LIMIT 1").fetchone()
-            if task is None:
+            if task is None or (resumable_only and not _can_resume(db, con, task)):
                 continue
             goal = con.execute("SELECT * FROM goals WHERE goal_id = ?", (task["goal_id"],)).fetchone()
             counts = dict(con.execute("SELECT classification, COUNT(*) FROM page_analyses GROUP BY 1").fetchall())

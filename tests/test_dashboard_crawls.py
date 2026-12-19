@@ -1,13 +1,20 @@
 """Dashboard crawl requests without starting a crawler."""
 
 import json
+import signal
+import sqlite3
+from contextlib import closing
 from unittest.mock import patch
 
 import pytest
 
+from crawlme.checkpoint import VERSION
 from crawlme.config import DEFAULTS, Settings, preset
-from dashboard.crawls import arguments, manage_preset, options
+from crawlme.persist import Lock
+from crawlme.persist.storage import DDL
+from dashboard.crawls import arguments, manage_preset, options, resume_arguments
 from dashboard.jobs import BusyError, Jobs
+from dashboard.reader import list_runs, read_progress
 from scripts.wizard import session
 
 
@@ -27,6 +34,7 @@ def test_crawl_args(tmp_path, monkeypatch):
     }
     assert arguments(data, tmp_path) == [
         "run",
+        "--print-start",
         f"--result-dir={tmp_path}",
         "--platform=instagram,reddit",
         *(f"--session={path}" for path in paths),
@@ -163,3 +171,131 @@ def test_preset_seed_domains(tmp_path):
     args = arguments(data, tmp_path, tmp_path / "seeds.json")
     assert "--platform=" in args
     assert "--allowed-domains=" not in args
+
+
+def test_stop_once(tmp_path):
+    jobs = Jobs()
+    with (
+        patch("dashboard.jobs.subprocess.Popen") as launch,
+        patch("dashboard.jobs.Thread") as thread,
+        patch("dashboard.jobs.settings.read", return_value={}),
+    ):
+        fields = {"prompt": "news", "seeds": "https://example.org"}
+        jobs.start(fields, tmp_path)
+        worker = thread.call_args.kwargs
+        child = launch.return_value
+        child.stdout = []
+        child.returncode = 130
+        try:
+            with pytest.raises(BusyError):
+                jobs.stop(0)
+            jobs.stop(1)
+            assert jobs.status()["state"] == "stopping"
+            with pytest.raises(BusyError):
+                jobs.stop(1)
+            with pytest.raises(BusyError):
+                jobs.start(fields, tmp_path)
+            child.send_signal.assert_called_once_with(signal.SIGINT)
+        finally:
+            worker["target"](*worker["args"])
+        assert jobs.status()["state"] == "interrupted"
+
+
+def test_resume_options(tmp_path, monkeypatch):
+    monkeypatch.setattr(session, "ROOT", tmp_path)
+    path = tmp_path / session.session_path("reddit")
+    path.parent.mkdir()
+    path.touch()
+    runs = [{"task_id": "abc", "prompt": "news"}]
+    with patch("dashboard.reader.list_runs", return_value=runs):
+        args, run = resume_arguments({"task": "abc"}, tmp_path)
+        assert args == ["resume", "abc", f"--result-dir={tmp_path}"]
+        assert run["prompt"] == "news"
+        args, _ = resume_arguments({"task": "abc", "session": ["reddit"], "log-level": "INFO"}, tmp_path)
+        assert args[-2:] == [f"--session={session.session_path('reddit')}", "--log-level=INFO"]
+        for data in ({"task": "missing"}, {"task": "abc", "session": ["../file"]}, {"task": "abc", "seeds": ""}):
+            with pytest.raises(ValueError):
+                resume_arguments(data, tmp_path)
+
+
+def test_recovery_list(tmp_path):
+    db = tmp_path / "run" / "db" / "crawl.db"
+    db.parent.mkdir(parents=True)
+    snapshot = {"version": VERSION, "task": {"task_id": "abc"}, "settings": Settings().checkpoint_dump()}
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'goal', 'RUNNING', '')")
+        con.commit()
+        assert not list_runs(tmp_path, resumable_only=True)
+        con.execute("INSERT INTO checkpoints VALUES ('abc-latest', 'abc', ?, '')", (json.dumps(snapshot),))
+        con.commit()
+        lock = Lock(str(db))
+        lock.acquire()
+        try:
+            assert not list_runs(tmp_path, resumable_only=True)
+        finally:
+            lock.release()
+        assert list_runs(tmp_path, resumable_only=True)[0]["task_id"] == "abc"
+        con.execute("UPDATE tasks SET state = 'COMPLETED'")
+        con.commit()
+        assert not list_runs(tmp_path, resumable_only=True)
+        con.execute("UPDATE tasks SET state = 'INTERRUPTED'")
+        con.execute("UPDATE checkpoints SET checkpoint_json = '{}'")
+        con.commit()
+        assert not list_runs(tmp_path, resumable_only=True)
+
+
+def test_job_progress(tmp_path):
+    run = tmp_path / "run"
+    db = run / "db" / "crawl.db"
+    assert not read_progress(run, "abc")
+    db.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'goal', 'RUNNING', '')")
+        con.commit()
+        assert not read_progress(run, "abc")
+        counters = {"pages_fetched": 2, "tokens_used": 30, "duration_sec": 42}
+        con.executemany(
+            "INSERT INTO events(ts, task_id, type, payload_json) VALUES ('', ?, ?, ?)",
+            [
+                ("abc", "CHECKPOINT_SAVED", "{}"),
+                ("abc", "CHECKPOINT_SAVED", json.dumps(counters)),
+                ("other", "CHECKPOINT_SAVED", "{}"),
+                ("abc", "FETCH_COMPLETED", "{}"),
+            ],
+        )
+        con.commit()
+        assert read_progress(run, "abc") == {
+            "task_state": "RUNNING",
+            "seconds": 42,
+            "pages_fetched": 2,
+            "tokens_used": 30,
+        }
+        counters.update(duration_sec=55, tokens_used=45)
+        con.execute("UPDATE tasks SET state='COMPLETED', counters=?", (json.dumps(counters),))
+        con.commit()
+        final = read_progress(run, "abc")
+        assert final["seconds"] == 55
+        assert final["tokens_used"] == 45
+
+
+def test_job_identity(tmp_path):
+    jobs = Jobs()
+    with (
+        patch("dashboard.jobs.subprocess.Popen") as launch,
+        patch("dashboard.jobs.Thread") as thread,
+        patch("dashboard.jobs.settings.read", return_value={}),
+    ):
+        jobs.start({"prompt": "news", "seeds": "https://example.org"}, tmp_path)
+        event = {"event": "task_started", "task_id": "abc", "run_dir": str(tmp_path / "chosen")}
+        child = launch.return_value
+        child.stdout = [json.dumps(event), "hello"]
+        child.returncode = 0
+        worker = thread.call_args.kwargs
+        worker["target"](*worker["args"])
+        with patch("dashboard.reader.read_progress", return_value={}) as read:
+            status = jobs.status()
+            read.assert_called_once_with(tmp_path / "chosen", "abc")
+        assert status["task_id"] == "abc"
+        assert status["lines"] == ["hello"]

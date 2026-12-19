@@ -53,7 +53,7 @@ def setup_logging(settings: Settings, *, force: bool = False) -> None:
         return
 
     interactive = sys.stderr.isatty() and os.environ.get("TERM") != "dumb"
-    color = interactive and "NO_COLOR" not in os.environ
+    color = (interactive or os.getenv("FORCE_COLOR") == "1") and "NO_COLOR" not in os.environ
     h = (
         ProgressHandler(sys.stderr, color=color)
         if interactive and settings.log_format != "json" and level <= logging.INFO

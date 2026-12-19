@@ -151,6 +151,33 @@ def _seed_args(data: dict, seed_path: Path | None) -> list[str]:
     return args
 
 
+def _session_args(data: dict) -> list[str]:
+    args = []
+    sessions = session_options()
+    for name in _names(data.get("session", []), sessions):
+        if not sessions[name]["exists"]:
+            raise ValueError("The selected session is missing. Create it on the sessions page.")
+        args.append("--session=" + sessions[name]["path"])
+    return args
+
+
+def resume_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
+    from dashboard.reader import list_runs
+
+    if not data.keys() <= {"task", "session", "log-level"}:
+        raise ValueError("Unknown resume option.")
+    runs = list_runs(results, resumable_only=True)
+    run = next((row for row in runs if row["task_id"] == data.get("task")), None)
+    if not run:
+        raise ValueError("Choose an inactive run with a compatible checkpoint.")
+    args = ["resume", run["task_id"], f"--result-dir={results.absolute()}", *_session_args(data)]
+    if level := data.get("log-level"):
+        if level not in LOG_LEVELS:
+            raise ValueError("Invalid log level.")
+        args.append(f"--log-level={level}")
+    return args, run
+
+
 def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[str]:
     if not data.keys() <= _ALLOWED:
         raise ValueError("Unknown crawl option.")
@@ -160,7 +187,7 @@ def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[
     prompt = data.get("prompt", "").strip()
     if not prompt:
         raise ValueError("Enter a crawl goal.")
-    args = ["run", f"--result-dir={results.absolute()}"]
+    args = ["run", "--print-start", f"--result-dir={results.absolute()}"]
     if name := data.get("preset"):
         args.append(f"--preset={name}")
     if save := data.get("save-preset", "").strip():
@@ -168,11 +195,7 @@ def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[
     args.extend(_seed_args(data, seed_path))
     if data.get("preset") and data.get("session") == []:
         args.append("--session=")
-    sessions = session_options()
-    for name in _names(data.get("session", []), sessions):
-        if not sessions[name]["exists"]:
-            raise ValueError("The selected session is missing. Create it on the sessions page.")
-        args.append("--session=" + sessions[name]["path"])
+    args.extend(_session_args(data))
     if "draining" in data:
         if data["draining"] != "on":
             raise ValueError("Invalid draining switch.")

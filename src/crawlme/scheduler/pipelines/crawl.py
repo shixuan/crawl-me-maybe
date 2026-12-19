@@ -169,8 +169,16 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
         return self._budget
 
     @property
+    def run_dir(self) -> Path:
+        return Path(self._storage.db_path).parent.parent
+
+    @property
     def counters(self) -> dict[str, int]:
-        return {"pages_fetched": self.run_state.progress.pages_fetched, "tokens_used": self._budget.used}
+        return {
+            "pages_fetched": self.run_state.progress.pages_fetched,
+            "tokens_used": self._budget.used,
+            "duration_sec": int(self.run_state.clock.elapsed()),
+        }
 
     def prepare(self, goal: Goal, task: Task, context: PipelineContext) -> None:
         self.run_state.reset(goal=goal)
@@ -315,7 +323,7 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
     def summary(self) -> dict[str, Any]:
         return {
             **summary(self.run_state, tokens_used=self._budget.used),
-            "run_dir": str(Path(self._storage.db_path).parent.parent),
+            "run_dir": str(self.run_dir),
             "task_id": self._task.task_id if self._task else None,
             "goal_id": self._goal.goal_id if self._goal else None,
             "state": self._task.state if self._task else "CREATED",

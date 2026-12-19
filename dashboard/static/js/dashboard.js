@@ -55,14 +55,17 @@ export async function initDashboard() {
 
   bindRuns(refreshRuns);
   bindFilters(update);
-  async function refresh() {
+  let refreshId = 0;
+  async function refresh(taskId) {
+    const id = ++refreshId;
     let latest;
     try {
       latest = await fetchRuns();
     } catch (error) {
-      showMessage(`could not load runs: ${error.message}`);
+      if (id === refreshId) showMessage(`could not load runs: ${error.message}`);
       return;
     }
+    if (id !== refreshId) return;
     const previous = runs.find(run => run.run === current);
     const selected = latest.find(run => run.run === current);
     const newestChanged = latest[0]?.run !== runs[0]?.run;
@@ -70,6 +73,12 @@ export async function initDashboard() {
     document.querySelector(".rail").hidden = !runs.length;
     document.querySelector(".results").hidden = !runs.length;
     document.querySelector("#no-runs").hidden = !!runs.length;
+    if (taskId) {
+      const target = runs.find(run => run.task_id === taskId);
+      if (target) return loadRun(target.run);
+      if (runs.length) showMessage("This task has no saved results.");
+      return;
+    }
     if (!runs.length) return;
     if (!selected || newestChanged) {
       const first = previous ? runs[0] : runs.find(run => run.analyses > 0) || runs[0];
@@ -81,6 +90,14 @@ export async function initDashboard() {
     }
   }
 
-  document.addEventListener("crawl-finished", refresh);
-  await refresh();
+  function openResults() {
+    const query = globalThis.location?.hash.split("?")[1];
+    return refresh(new URLSearchParams(query).get("task"));
+  }
+  const page = document.querySelector('[data-page="dashboard"]');
+  document.addEventListener("crawl-finished", () => {
+    if (!page.hidden) openResults();
+  });
+  page.addEventListener("revisit", openResults);
+  await openResults();
 }

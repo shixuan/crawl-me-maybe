@@ -1,22 +1,6 @@
 import { crawlOptions, fetchRuns, managePreset, startCrawl } from "./api.js";
-import { bindForm } from "./form.js";
+import { bindForm, checkboxes } from "./form.js";
 import { bindSelect } from "./select.js";
-
-function checkboxes(container, name, items) {
-  const selected = new Set([...container.querySelectorAll(":checked")].map(input => input.value));
-  container.replaceChildren();
-  for (const [value, text] of Object.entries(items)) {
-    const label = document.createElement("label");
-    label.className = "check";
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.name = name;
-    input.value = value;
-    input.checked = selected.has(value);
-    label.append(input, text);
-    container.append(label);
-  }
-}
 
 function bindSeeds(form, items) {
   const { seeds } = form.elements;

@@ -30,6 +30,9 @@ def main() -> None:
     # run -------------------------------------------------------------
     run_p = sub.add_parser("run", help="Start a crawl task")
     run_p.add_argument("prompt", nargs="?", help="Crawl goal description (overrides the preset prompt)")
+    run_p.add_argument(
+        "--print-start", action="store_true", help="Print the task ID and run directory as a JSON event before startup"
+    )
     run_p.add_argument("--preset", metavar="NAME", help="Start from a saved preset and override it with run options")
     run_p.add_argument(
         "--save-preset", metavar="NAME", help="Save resolved task options as a new preset before crawling"

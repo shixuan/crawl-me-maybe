@@ -18,3 +18,26 @@
 #preset-status:empty { display: none; }
 #preset-status.error { color: #ad3344; }
 #preset-sessions + span { overflow-wrap: anywhere; }
+
+#job-stats:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr));
+  gap: 14px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+}
+#job-stats dt { color: var(--muted); font-size: 13px; }
+#job-stats dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.job-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.job-actions [hidden] { display: none; }
+#resume-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+#resume-panel summary { cursor: pointer; font: 700 16px var(--rounded); }
+
+/* Terminal foreground colors adjusted for the white log card. */
+#jobs :is(.ansi-31, .ansi-91) { color: #b52b43; }
+#jobs :is(.ansi-32, .ansi-92) { color: #00765e; }
+#jobs :is(.ansi-33, .ansi-93) { color: #925600; }
+#jobs :is(.ansi-34, .ansi-94) { color: #315bb4; }
+#jobs :is(.ansi-35, .ansi-95) { color: #933580; }
+#jobs :is(.ansi-36, .ansi-96) { color: #006e85; }
+#jobs :is(.ansi-37, .ansi-90) { color: #68707c; }

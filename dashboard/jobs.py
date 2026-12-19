@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import os
+import signal
 import subprocess
 import sys
 from collections import deque
@@ -12,6 +14,22 @@ from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 
 from scripts.wizard import ROOT, settings
+
+
+def _startup(line: str, root: Path) -> tuple[str, Path] | None:
+    """Accept only the CLI's startup event for a direct child of the results directory."""
+    if not line.startswith("{"):
+        return None
+    try:
+        event = json.loads(line)
+        if event.get("event") != "task_started":
+            return None
+        task_id, folder = event["task_id"], Path(event["run_dir"]).resolve()
+        if isinstance(task_id, str) and task_id and folder.parent == root:
+            return task_id, folder
+    except (ValueError, KeyError, TypeError, OSError, RuntimeError):
+        pass
+    return None
 
 
 class BusyError(Exception):
@@ -25,27 +43,53 @@ class Jobs:
         self._id = 0
         self._lines: deque[str] = deque(maxlen=200)
         self._prompt = ""
+        self._process: subprocess.Popen[str] | None = None
+        self._task: tuple[str, Path] | None = None
 
     def status(self) -> dict:
         with self._lock:
-            return {"id": self._id, "state": self._state, "prompt": self._prompt, "lines": list(self._lines)}
+            task = self._task
+            status = {"id": self._id, "state": self._state, "prompt": self._prompt, "lines": list(self._lines)}
+        if task:
+            from dashboard.reader import read_progress
 
-    def start(self, data: dict, results: Path) -> None:
-        from dashboard.crawls import arguments
+            task_id, folder = task
+            status.update(task_id=task_id, task_state="CREATED")
+            status.update(read_progress(folder, task_id))
+        return status
+
+    def stop(self, job_id: int) -> None:
+        with self._lock:
+            if self._process is None or self._id != job_id or self._state != "running":
+                raise BusyError("This job is no longer running.")
+            # Only the first interrupt is graceful. Reject repeated or stale clicks.
+            self._process.send_signal(signal.SIGINT)
+            self._state = "stopping"
+
+    def start(self, data: dict, results: Path, *, resume: bool = False) -> None:
+        from dashboard.crawls import arguments, resume_arguments
 
         keys = {settings.read().get("llm_api_key"), os.getenv("LLM_API_KEY")}
         secrets = tuple(key for key in keys if key)
         with self._lock, ExitStack() as resources:
-            if self._state == "running":
+            if self._process is not None:
                 raise BusyError("A crawl is already running. Open jobs to follow it.")
-            seed_path = None
-            if "seed-file" in data:
-                seed_path = Path(resources.enter_context(TemporaryDirectory())) / "seeds.json"
-            args = arguments(data, results, seed_path)
+            root = results.resolve()
+            if resume:
+                args, run = resume_arguments(data, root)
+                prompt = run["prompt"]
+                task = (run["task_id"], root / run["run"])
+            else:
+                seed_path = None
+                if "seed-file" in data:
+                    seed_path = Path(resources.enter_context(TemporaryDirectory())) / "seeds.json"
+                args = arguments(data, root, seed_path)
+                prompt = data["prompt"]
+                task = None
             process = subprocess.Popen(  # noqa: S603
                 [sys.executable, "-u", "-c", "from crawlme.cli import main; main()", *args],
                 cwd=ROOT,
-                env={**os.environ, "NO_COLOR": "1", "PYTHONIOENCODING": "utf-8"},
+                env={**os.environ, "FORCE_COLOR": "1", "PYTHONIOENCODING": "utf-8"},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -54,24 +98,38 @@ class Jobs:
             )
             self._id += 1
             self._lines.clear()
-            self._prompt = data["prompt"]
+            self._prompt = prompt
+            self._process = process
+            self._task = task
             self._state = "running"
             Thread(
-                target=self._watch, args=(process, secrets, resources.pop_all()), name="dashboard-crawl", daemon=True
+                target=self._watch,
+                args=(process, secrets, resources.pop_all(), root),
+                name="dashboard-crawl",
+                daemon=True,
             ).start()
 
-    def _watch(self, process: subprocess.Popen[str], secrets: tuple[str, ...], resources: ExitStack) -> None:
+    def _watch(
+        self, process: subprocess.Popen[str], secrets: tuple[str, ...], resources: ExitStack, root: Path
+    ) -> None:
         state = "failed"
         try:
             with resources, process:
                 if process.stdout is not None:
                     for line in process.stdout:
+                        if self._task is None and (task := _startup(line, root)):
+                            with self._lock:
+                                self._task = task
+                            continue
                         for secret in secrets:
                             line = line.replace(secret, "[redacted]")
                         with self._lock:
                             self._lines.append(line.rstrip()[:2000])
             if process.returncode == 0:
                 state = "completed"
+            elif process.returncode in (130, -signal.SIGINT):
+                state = "interrupted"
         finally:
             with self._lock:
+                self._process = None
                 self._state = state

@@ -7,6 +7,7 @@ class Element {
   textContent = '';
   set innerHTML(value) { this.html = value; this.children = []; }
   get innerHTML() { return this.html || ''; }
+  addEventListener(name, listener) { this[name] = listener; }
   append(...children) { this.children.push(...children); }
   replaceChildren() { this.children = []; }
   setAttribute(name, value) { this[name] = value; }
@@ -30,12 +31,12 @@ async function page(t, current) {
   };
   t.after(() => { delete globalThis.document; });
   const requests = [];
-  const runs = ['current', 'a', 'b'].map(run => ({run, analyses: 1, pages: 1}));
+  const runs = ['current', 'a', 'b'].map(run => ({run, task_id: "task-" + run, analyses: 1, pages: 1}));
   const response = body => ({ok: true, json: async () => body});
   t.mock.method(globalThis, 'fetch', async (path, {signal}) => {
     if (path === '/api/runs') return response({runs});
     if (path === '/api/run/current') return response(current);
-    return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
+    return new Promise((resolve, reject) => requests.push({path, signal, resolve: body => resolve(response(body)), reject}));
   });
   await initDashboard();
   const choose = index => {
@@ -149,4 +150,16 @@ test('changing runs clears unavailable fields and stale comparisons', async t =>
   assert.equal(get('#baseline-name').textContent, '');
   assert.equal(get('#new-only').disabled, true);
   assert.match(get('#cards').children[0].innerHTML, /href="B"/);
+});
+
+test('job results open the requested task', async t => {
+  const {get, requests} = await page(t, data([]));
+  globalThis.location = {hash: '#/dashboard?task=task-b'};
+  t.after(() => { delete globalThis.location; });
+  const open = get('[data-page="dashboard"]').revisit();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests[0].path, '/api/run/b');
+  requests[0].resolve(data([row('resumed')]));
+  await open;
+  assert.match(get('#cards').children[0].innerHTML, /href="resumed"/);
 });

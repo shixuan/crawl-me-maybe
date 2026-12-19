@@ -76,3 +76,15 @@ export function startCrawl(token, data) {
 export function fetchJob() {
   return api("/api/jobs");
 }
+
+export function stopJob(token, id) {
+  return post("/api/jobs/stop", token, { id });
+}
+
+export function resumeOptions() {
+  return api("/api/jobs/resume");
+}
+
+export function resumeJob(token, data) {
+  return post("/api/jobs/resume", token, data);
+}

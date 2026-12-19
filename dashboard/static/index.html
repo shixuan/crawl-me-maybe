@@ -251,8 +251,33 @@
   <div class="card">
     <h2>jobs</h2>
     <p id="job-goal"></p>
+    <dl id="job-stats" hidden>
+      <div><dt>Task ID</dt><dd id="job-task"></dd></div>
+      <div><dt>Elapsed</dt><dd id="job-time"></dd></div>
+      <div><dt>Pages fetched</dt><dd id="job-pages"></dd></div>
+      <div><dt>Tokens</dt><dd id="job-tokens"></dd></div>
+    </dl>
     <p role="status">Loading…</p>
-    <a href="#/new">new crawl</a> · <a href="#/dashboard">dashboard</a>
+    <div class="job-actions">
+      <button type="button" class="action" id="stop-job" hidden>stop crawl</button>
+      <a class="action" id="job-results" hidden>view results</a>
+      <a href="#/new">new crawl</a>
+    </div>
+    <details id="resume-panel" class="settings" hidden>
+      <summary>Resume a crawl</summary>
+      <form id="resume-form">
+        <fieldset disabled>
+          <label>Run<select name="task" id="resume-task"></select></label>
+          <label>Log level<select name="log-level" id="resume-level"></select></label>
+          <div class="check-row" id="resume-sessions"></div>
+          <p class="hint">Leave sessions unchecked to keep the saved login paths. Selecting files replaces the full list.</p>
+        </fieldset>
+        <footer>
+          <span role="status"></span>
+          <button type="submit" class="action" disabled>resume</button>
+        </footer>
+      </form>
+    </details>
   </div>
 </section>
 <form class="card page settings" data-page="settings/model" id="model-settings" method="post" hidden>
