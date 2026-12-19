@@ -55,6 +55,31 @@ def test_invalid_env(monkeypatch, field, value):
         Settings(_env_file=None)
 
 
+@pytest.mark.parametrize("source", ["env", "dotenv"])
+def test_task_inputs(tmp_path, monkeypatch, source):
+    env = tmp_path / ".env"
+    values = {
+        "PROMPT": "ignored",
+        "SEEDS": "https://example.org",
+        "ALLOWED_DOMAINS": "example.org",
+        "SEARCH_PLATFORMS": "reddit",
+        "SINCE": "1 day",
+        "MAX_PAGES": "42",
+    }
+    for key in values:
+        monkeypatch.delenv(key, raising=False)
+    if source == "env":
+        for key, value in values.items():
+            monkeypatch.setenv(key, value)
+    else:
+        env.write_text("\n".join(f"{k}={v}" for k, v in values.items()))
+    cfg = Settings(_env_file=env, seeds=["https://example.com"])
+    assert cfg.seeds == ["https://example.com"]
+    assert not cfg.prompt and not cfg.allowed_domains and not cfg.search_platforms and cfg.since is None
+    assert cfg.max_pages == 42
+    assert cfg.preset_dump()["seeds"] == cfg.seeds
+
+
 def test_budget_defaults(monkeypatch):
     from crawlme.config import DEFAULTS
     from crawlme.goals import Goal

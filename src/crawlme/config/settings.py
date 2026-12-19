@@ -7,9 +7,11 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import AliasChoices, Field, field_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import BaseSettings, EnvSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from crawlme.digest.fetcher.base import DEFAULT_UA
+
+_TASK_INPUTS = {"prompt", "seeds", "allowed_domains", "since", "search_platforms"}
 
 # New settings stay local until explicitly approved for persistence.
 PRESET_FIELDS = frozenset(
@@ -72,6 +74,21 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        # Exclude task inputs before environment sources try to decode lists as JSON.
+        for source in (env_settings, dotenv_settings):
+            if isinstance(source, EnvSettingsSource):
+                source.env_vars = {k: v for k, v in source.env_vars.items() if k.lower() not in _TASK_INPUTS}
+        return init_settings, env_settings, dotenv_settings, file_secret_settings
 
     # Per-run settings
     result_dir: Path = Path("results")
