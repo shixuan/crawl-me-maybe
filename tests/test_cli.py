@@ -1093,3 +1093,45 @@ def test_preserve_other_login(tmp_path, monkeypatch, capsys):
     err = capsys.readouterr().err
     assert "crawl session .crawlme/ig-session.json --feed instagram" in err
     assert "--force" in err and "replace the entire file" in err
+
+
+def test_clear_preset(tmp_path, monkeypatch):
+    from crawlme.config import Settings, preset
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "from-env.json")
+    preset.save(
+        "weekly",
+        Settings(
+            prompt="news",
+            seeds=["https://example.org"],
+            since="7 days",
+            allowed_domains=["example.org"],
+            search_platforms=["reddit"],
+            browser_storage_state=["old.json"],
+        ),
+    )
+    captured = {}
+    flags = [
+        "--seeds",
+        "https://example.com",
+        "--since",
+        "",
+        "--session",
+        "",
+        "--allowed-domains",
+        "",
+        "--platform",
+        "",
+    ]
+    with (
+        patch("sys.argv", ["crawl", "run", "--preset", "weekly", *flags]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.seeds == ["https://example.com"]
+    assert cfg.allowed_domains is None and cfg.since is None
+    assert not cfg.browser_storage_state and not cfg.search_platforms
+    assert not cfg.expand_seeds
+    assert preset.load("weekly")["allowed_domains"] == ["example.org"]

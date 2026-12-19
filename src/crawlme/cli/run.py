@@ -43,7 +43,6 @@ def _settings(args: argparse.Namespace) -> Settings:
         "max_relevant",
         "depth_limit",
         "domain_budget",
-        "since",
         "analyzer_max_chars",
         "fetcher",
         "log_level",
@@ -60,19 +59,24 @@ def _settings(args: argparse.Namespace) -> Settings:
         values["analysis_enabled"] = args.analysis == "on"
     if args.dedup is not None:
         values["dedup_enabled"] = args.dedup == "on"
+    if args.since is not None:
+        values["since"] = args.since or None
     if args.session is not None:
-        values["browser_storage_state"] = args.session
+        if "" in args.session and args.session != [""]:
+            raise ValueError("Use --session with either file paths or a single empty value.")
+        values["browser_storage_state"] = [] if args.session == [""] else args.session
     if args.seeds is not None:
         values["seeds"], domains = read_seeds(args.seeds)
         if domains is not None:
             values["allowed_domains"] = domains
-    if args.allowed_domains:
-        values["allowed_domains"] = _split(args.allowed_domains)
+    if args.allowed_domains is not None:
+        values["allowed_domains"] = _split(args.allowed_domains) or None
+    if args.platform is not None:
+        values["search_platforms"] = list(dict.fromkeys(_split(args.platform)))
     if args.platform:
         if args.expand_seeds is False:
             raise ValueError("--platform and --no-expand-seeds are mutually exclusive")
         values["expand_seeds"] = True
-        values["search_platforms"] = list(dict.fromkeys(_split(args.platform)))
     return Settings(**values)
 
 
