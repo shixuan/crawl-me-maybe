@@ -13,7 +13,7 @@ There are two separate locations:
 | Location | Contents | Used by |
 |---|---|---|
 | Browser profile directory passed to `--user-data-dir` | Cookies, login state, preferences and browser cache | Chrome or Edge |
-| JSON file passed to `crawl session` | The selected platform's cookies and localStorage | `crawl run --session` |
+| JSON file saved by `crawl session` | The selected platform's cookies and localStorage | `crawl run` via automatic lookup or `--session` |
 
 `crawl session` does not look for the browser profile on disk. It connects to the running browser at `--cdp-url` and asks that browser for its current state.
 
@@ -97,7 +97,7 @@ In the WSL terminal:
 cd ~/crawl-me-maybe
 source .venv/bin/activate
 
-crawl session ./reddit-session.json \
+crawl session \
   --feed reddit \
   --cdp-url http://127.0.0.1:9222
 ```
@@ -105,7 +105,7 @@ crawl session ./reddit-session.json \
 If the file already exists and you want to replace it, add `--force`:
 
 ```bash
-crawl session ./reddit-session.json \
+crawl session \
   --feed reddit \
   --cdp-url http://127.0.0.1:9222 \
   --force
@@ -128,22 +128,21 @@ Return to **that WSL terminal and press Enter once**. Do not press Enter in the 
 Wait until the terminal prints:
 
 ```text
-saved reddit-session.json (... cookies from ...)
+saved .crawlme/reddit-session.json (... cookies from ...)
 ```
 
 The export is now complete. You can close the browser window.
 
-The file is saved relative to the terminal's working directory. With the commands above, it is `~/crawl-me-maybe/reddit-session.json` inside WSL, not in Windows `LocalAppData`.
+The file is saved relative to the terminal's working directory. With the commands above, it is `~/crawl-me-maybe/.crawlme/reddit-session.json` inside WSL, not in Windows `LocalAppData`.
 
 ### 6. Use the saved session
 
 ```bash
 crawl run "Toronto events this weekend" \
-  --platform reddit \
-  --session ./reddit-session.json
+  --platform reddit
 ```
 
-You can also add `--session ./reddit-session.json` to a run using explicit seeds. The original Chrome window does not need to remain open once export has finished.
+Reddit search picks up the default session automatically when no paths are configured. For direct Reddit URLs, add `--session .crawlme/reddit-session.json` to use the login. The original Chrome window does not need to remain open once export has finished.
 
 ## Use several exported sessions
 
@@ -151,7 +150,7 @@ If you later export an updated Reddit session, you can pass both files with the 
 
 ```bash
 crawl run "Toronto events this weekend" --platform reddit \
-  --session ./reddit-session.json ./reddit-session-new.json
+  --session .crawlme/reddit-session.json ./reddit-session-new.json
 ```
 
 The crawler merges the state in memory for both search and page fetching. It does not create a merged file or modify the originals. Later files override duplicate cookies and localStorage entries. A missing or invalid file is an error, not an instruction to skip that session.
@@ -179,15 +178,15 @@ The crawler merges the state in memory for both search and page fetching. It doe
 3. From the project root in Terminal, export the session:
 
    ```bash
-   .venv/bin/crawl session ./reddit-session.json --feed reddit --cdp-url http://127.0.0.1:9222
+   .venv/bin/crawl session --feed reddit --cdp-url http://127.0.0.1:9222
    ```
 
-   When prompted, press Enter **in Terminal**. Keep the browser open until you see `saved reddit-session.json`. The JSON is now in the project root and you can close the browser.
+   When prompted, press Enter **in Terminal**. Keep the browser open until you see `saved .crawlme/reddit-session.json`. The JSON is now under `.crawlme/` and you can close the browser.
 
 4. Pass the file to your crawl:
 
    ```bash
-   .venv/bin/crawl run "Toronto events this weekend" --platform reddit --session ./reddit-session.json
+   .venv/bin/crawl run "Toronto events this weekend" --platform reddit
    ```
 
 ## Native Linux
