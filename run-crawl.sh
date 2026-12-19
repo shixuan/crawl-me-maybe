@@ -49,7 +49,6 @@ fi
 
 crawl run "$prompt" \
     "${source_args[@]}" \
-    --session ./ig-session.json \
     --since '1 weeks' \
     --depth-limit 1 \
     --ignore-robots \
