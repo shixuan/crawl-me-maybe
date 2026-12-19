@@ -67,6 +67,37 @@ def read_results(db: Path) -> Results:
         )
 
 
+def list_runs(result_dir: Path) -> list[sqlite3.Row]:
+    """Read only task headers and their original goals, including pre-config runs."""
+    rows: list[sqlite3.Row] = []
+    for db in sorted(result_dir.glob("*/db/crawl.db"), reverse=True):
+        try:
+            with closing(connect(db)) as con:
+                rows.extend(
+                    con.execute(
+                        "SELECT t.task_id, t.start_at, g.prompt FROM tasks t LEFT JOIN goals g ON g.goal_id = t.goal_id"
+                    )
+                )
+        except sqlite3.Error:
+            # Match find_run_dir: a stray database must not hide the remaining runs.
+            continue
+    return sorted(rows, key=lambda row: row["start_at"], reverse=True)
+
+
+async def read_checkpoint(result_dir: Path, task_id: str) -> str:
+    """Read the latest checkpoint without acquiring a writer or migrating the database."""
+    run_dir, _ = await find_run_dir(result_dir, task_id)
+    try:
+        async with aiosqlite.connect(readonly_uri(run_dir / "db" / "crawl.db"), uri=True) as conn:
+            async with conn.execute(queries.CHECKPOINT, (f"{task_id}-latest",)) as cursor:
+                row = await cursor.fetchone()
+    except sqlite3.Error as exc:
+        raise ValueError(f"Cannot read checkpoint for task {task_id}: {exc}") from exc
+    if row is None:
+        raise ValueError(f"Task {task_id} has no saved checkpoint.")
+    return str(row[0])
+
+
 async def find_run_dir(result_dir: Path, task_id: str) -> tuple[Path, dict[str, Any]]:
     """Find the run database containing task_id; raise Error if absent."""
     seen: dict[str, str] = {}

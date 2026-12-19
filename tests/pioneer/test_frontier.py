@@ -39,6 +39,14 @@ def frontier() -> Frontier:
 
 
 @pytest.mark.asyncio
+async def test_clock_rollback(frontier):
+    item = _item()
+    await frontier.push_batch([item])
+    earlier = item.enqueued_at - datetime.timedelta(seconds=3)
+    assert await frontier.pop_next(now=earlier) == item
+
+
+@pytest.mark.asyncio
 async def test_pop_gated(frontier):
     future = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
 
@@ -480,9 +488,9 @@ async def test_shared_domain_budget(limit, goal_limit, status):
 
 
 def test_prefilter_context_inputs():
-    frontier = Frontier()
     allowed = {"example.com"}
-    ctx = frontier.get_prefilter_context(allow_fetch=lambda _: False, allowed_domains=allowed)
+    frontier = Frontier(allowed_domains=allowed)
+    ctx = frontier.get_prefilter_context(allow_fetch=lambda _: False)
     assert ctx.allowed_domains == allowed
     assert ctx.allow_fetch("https://example.com") is False
     with pytest.raises(TypeError):

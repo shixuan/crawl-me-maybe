@@ -14,7 +14,6 @@ from crawlme.pioneer.ranker import LLMRanker
 from crawlme.runtime import Limits, Progress, RunState, Stats
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.crawl import CrawlPipeline
-from crawlme.seeds.sources import create_source
 
 
 @pytest.fixture(autouse=True)
@@ -38,7 +37,7 @@ def _inert_llm_ranker(monkeypatch):
     monkeypatch.setattr(LLMRanker, "from_settings", classmethod(_inert))
 
 
-@pytest.mark.parametrize("flags, expected", [([], "on"), (["--dedup", "on"], "on"), (["--dedup", "off"], "off")])
+@pytest.mark.parametrize("flags, expected", [([], None), (["--dedup", "on"], "on"), (["--dedup", "off"], "off")])
 def test_dedup_flag(flags, expected):
     with (
         patch("sys.argv", ["crawl", "run", "test", *flags]),
@@ -56,10 +55,9 @@ def _capturing_factory(captured: dict):
         captured["goal"] = goal
         captured["overrides"] = overrides
         sched = MagicMock()
-        from crawlme.scheduler.pipelines.factory import GoalEnhancer as Enhancer
 
         sched.error_handler = ErrorHandler()
-        sched._goal_enhancer = Enhancer.from_settings(cfg)
+        sched._goal_enhancer = GoalEnhancer.from_settings(cfg)
         sched.startup = CrawlPipeline.startup.__get__(sched)
         sched._prepare_sources = CrawlPipeline._prepare_sources.__get__(sched)
         sched.ingest_seeds = AsyncMock()
@@ -74,15 +72,15 @@ def _capturing_factory(captured: dict):
     return _capture
 
 
-@pytest.mark.parametrize("flag", ["--expand-seeds", "--enhance-seeds"])
-def test_seed_expansion_flag(flag):
+@pytest.mark.parametrize(("flag", "enabled"), [("--expand-seeds", True), ("--no-expand-seeds", False)])
+def test_seed_expansion_flag(flag, enabled):
     captured: dict = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", flag]),
         patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
-    assert captured["cfg"].expand_seeds is True
+    assert captured["cfg"].expand_seeds is enabled
 
 
 def test_flags_win(tmp_path):
@@ -139,7 +137,7 @@ def test_goal_enhanced(monkeypatch):
         async def enhance(self, goal):
             return EnhancedGoal(statement="Find ML papers", keywords=["ml", "papers"], since=None)
 
-    monkeypatch.setattr("crawlme.scheduler.pipelines.factory.GoalEnhancer", _StubEnhancer)
+    monkeypatch.setattr(GoalEnhancer, "from_settings", _StubEnhancer.from_settings)
     with patch("sys.argv", ["crawl", "run", "test prompt", "--seeds", "https://example.com"]):
         with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
@@ -257,7 +255,7 @@ def test_summary_in_log(tmp_path, capsys, log_format, log_level):
             budget = TokenBudget(limit=100)
             budget.record(12, 8, stage="dedup")
             report = make_report({**scheduler.pipeline.summary(), "state": "COMPLETED", "usage": budget.dump()})
-            with patch("crawlme.cli.cmd_run", AsyncMock(return_value=report)):
+            with patch("crawlme.cli.run.cmd_run", AsyncMock(return_value=report)):
                 asyncio.run(_dispatch(argparse.Namespace(command="run")))
             captured = capsys.readouterr()
             saved = path.read_text()
@@ -313,24 +311,20 @@ def test_since_garbage() -> None:
 # where the entry points come from ---------------------------------------
 
 
-def _source_for(argv_tail: list[str], tmp_path):
-    captured: dict = {}
-    argv = ["crawl", "run", "test prompt", "--result-dir", str(tmp_path), *argv_tail]
-    with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
-            with patch("crawlme.cli.run.create_source", side_effect=create_source) as spy:
-                try:
-                    main()
-                except SystemExit as exc:
-                    return exc.code, spy
-    return 0, spy
-
-
 def test_seeds_file(tmp_path):
-    seeds = tmp_path / "seeds.json"
-    seeds.write_text('["https://example.com/a"]')
-    code, _ = _source_for(["--seeds", str(seeds)], tmp_path)
-    assert code in (0, None)
+    path = tmp_path / "seeds.json"
+    path.write_text('{"seeds":["https://example.com/a,b"],"allowed_domains":["example.com"]}')
+    captured: dict = {}
+    argv = ["crawl", "run", "news", "--seeds", str(path), "--since", "7 days", "--draining", "--dedup", "off"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.prompt == "news"
+    assert cfg.seeds == ["https://example.com/a,b"]
+    assert cfg.allowed_domains == ["example.com"]
+    assert cfg.since == "7 days"
+    assert cfg.max_pages == 0
+    assert not cfg.dedup_enabled
 
 
 def test_recall_flag(tmp_path):
@@ -346,27 +340,15 @@ def test_recall_flag(tmp_path):
     assert captured["cfg"].recall is True
 
 
-def test_feed_no_ceiling(_installed, tmp_path):
-    """A session says this reads a platform, and there every candidate
-    shares one host: a per-domain ceiling is a total."""
-    captured: dict = {}
-    argv = [
-        "crawl",
-        "run",
-        "p",
-        "--seeds",
-        "https://instagram.com/a/",
-        "--session",
-        _session(tmp_path),
-        "--result-dir",
-        str(tmp_path),
-    ]
-    with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
-            try:
-                main()
-            except SystemExit:
-                pass
+def test_no_domain_limit(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DOMAIN_BUDGET", raising=False)
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
     assert captured["goal"].domain_budget == 0
 
 
@@ -462,7 +444,8 @@ def test_session_file_error(tmp_path, capsys, _installed, content, message):
 
 
 @pytest.mark.parametrize("file", [False, True])
-def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch, file):
+def test_missing_instagram(tmp_path, capsys, monkeypatch, file):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
     seeds = "https://www.instagram.com/cafe/"
     if file:
@@ -475,7 +458,7 @@ def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch
     create.assert_not_called()
     err = capsys.readouterr().err
     assert "crawling instagram needs a session" in err
-    assert "crawl session ./ig-session.json --feed instagram" in err
+    assert "crawl session .crawlme/ig-session.json --feed instagram" in err
 
 
 @pytest.mark.parametrize(
@@ -487,6 +470,7 @@ def test_instagram_requires_session_before_startup(tmp_path, capsys, monkeypatch
     ],
 )
 def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, flags):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     path = _session(tmp_path)
     with (
@@ -498,10 +482,11 @@ def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, 
     create.assert_not_called()
     err = capsys.readouterr().err
     assert "searching reddit needs a session" in err
-    assert f"--session {path} ./reddit-session.json" in err
+    assert f"--session {path} .crawlme/reddit-session.json" in err
 
 
 def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     instagram = _session(tmp_path)
     reddit = tmp_path / "custom.json"
@@ -521,7 +506,8 @@ def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed)
     assert captured["cfg"].browser_storage_state == [instagram, str(reddit)]
 
 
-def test_reddit_fetch_without_search(monkeypatch):
+def test_reddit_fetch_without_search(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
     monkeypatch.setenv("EXPAND_SEEDS", "false")
@@ -551,12 +537,6 @@ def test_instagram_env_session(tmp_path, monkeypatch, _installed):
 # optional installs -------------------------------------------------------
 
 
-def _extras_args(**kw):
-    base = {"seeds": None, "session": None}
-    base.update(kw)
-    return argparse.Namespace(**base)
-
-
 def test_no_feedparser(capsys):
     """It used to surface as an ImportError from inside seed discovery,
     naming a package the user never asked for."""
@@ -565,7 +545,7 @@ def test_no_feedparser(capsys):
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
-            _check_extras(Settings(), _extras_args(seeds="https://x/feed.xml"))
+            _check_extras(Settings(seeds=["https://x/feed.xml"]))
     err = str(error.value)
     assert "a feed among the seeds needs feedparser" in err
     assert "crawl-me-maybe[rss]" in err
@@ -579,9 +559,7 @@ def test_no_playwright(capsys):
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
-            _check_extras(
-                Settings(fetcher="browser", browser_storage_state=["s.json"]), _extras_args(session=["s.json"])
-            )
+            _check_extras(Settings(fetcher="browser", browser_storage_state=["s.json"]), explicit_session=True)
     err = str(error.value)
     assert "--session needs playwright" in err
     assert "playwright install chromium" in err, "the package alone does not fetch a browser"
@@ -809,7 +787,7 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     async def close_clients():
         order.append("clients closed")
 
-    monkeypatch.setattr("crawlme.cli.close_litellm_clients", close_clients)
+    monkeypatch.setattr("crawlme.llm.close_litellm_clients", close_clients)
     monkeypatch.setattr(logging.getLogger(), "level", logging.INFO)
     pipeline = Crawl()
     engine = create_engine(pipeline)
@@ -829,8 +807,8 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     def write(text):
         assert order == ["pipeline closed", "clients closed"]
 
-    monkeypatch.setattr(f"crawlme.cli.cmd_{command}", cmd)
-    monkeypatch.setattr("crawlme.cli.write_report", write)
+    monkeypatch.setattr(f"crawlme.cli.{command}.cmd_{command}", cmd)
+    monkeypatch.setattr("crawlme.logging.config.write_report", write)
     call = _dispatch(argparse.Namespace(command=command))
     if outcome in {"failed", "invalid"}:
         with pytest.raises(SystemExit) as exc:
@@ -891,7 +869,8 @@ def no_cli_monitor(monkeypatch):
     "seeds, conflict",
     [(None, False), ("https://www.reddit.com/r/toronto/", False), ("https://example.com/", True)],
 )
-def test_platform_expansion_flags(seeds, conflict, monkeypatch):
+def test_platform_expansion_flags(tmp_path, seeds, conflict, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "")
     monkeypatch.setenv("LLM_BASE_URL", "")
     captured: dict = {}
@@ -936,3 +915,223 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
     search = _build_seed_expander(restored, storage_state=state)._search
     assert search._missing_session is None
     assert search._fetcher_factory()._storage_state is state
+
+
+def test_run_preset(tmp_path, monkeypatch):
+    from crawlme.config import Settings, preset
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("LLM_MODEL", "current")
+    monkeypatch.setenv("LLM_ANALYZE_REASONING_EFFORT", "low")
+    monkeypatch.setenv("FETCH_CONCURRENCY", "3")
+    config = Settings(
+        prompt="news",
+        log_level="WARNING",
+        seeds=["https://example.com/a,b"],
+        max_pages=13,
+        since="7 days",
+        ignore_robots=True,
+        fetch_concurrency=9,
+        llm_model="previous",
+        llm_analyze_reasoning_effort="high",
+        browser_storage_state=[],
+    )
+    path = preset.save("weekly", config)
+    before = path.read_bytes()
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "--preset", "weekly"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.prompt == "news"
+    assert cfg.log_level == "WARNING"
+    assert cfg.llm_model == "current"
+    assert cfg.fetch_concurrency == 3
+    assert cfg.llm_analyze_reasoning_effort == "low"
+    assert cfg.seeds == config.seeds
+    assert captured["goal"].since is not None
+    assert captured["goal"].max_pages == 13
+
+    argv = [
+        "crawl",
+        "run",
+        "updates",
+        "--preset",
+        "weekly",
+        "--page-budget",
+        "0",
+        "--log-level",
+        "INFO",
+        "--no-ignore-robots",
+        "--dedup",
+        "off",
+    ]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.prompt == "updates"
+    assert cfg.log_level == "INFO"
+    assert not cfg.ignore_robots
+    assert not cfg.dedup_enabled
+    assert cfg.max_pages == 0
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("flags", [[], ["--preset", "unknown"]])
+def test_run_missing_input(tmp_path, monkeypatch, flags):
+    monkeypatch.chdir(tmp_path)
+    with patch("sys.argv", ["crawl", "run", *flags]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code != 0
+    assert not (tmp_path / "results").exists()
+
+
+def test_save_run_preset(tmp_path, monkeypatch):
+    from crawlme.config import preset
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "seeds.json"
+    path.write_text('{"seeds":["https://example.org/a,b"], "allowed_domains":["example.org"]}')
+    argv = ["crawl", "run", "news", "--seeds", str(path), "--save-preset", "weekly", "--draining"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+        main()
+    path.unlink()
+    saved = preset.load("weekly")
+    assert saved["seeds"] == ["https://example.org/a,b"]
+    assert saved["allowed_domains"] == ["example.org"]
+    assert saved["max_pages"] == 0
+
+    argv = ["crawl", "run", "--preset", "weekly", "--page-budget", "8", "--save-preset", "copy"]
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+        main()
+    assert preset.load("copy")["max_pages"] == 8
+    assert preset.load("weekly") == saved
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl") as create, pytest.raises(SystemExit):
+        main()
+    create.assert_not_called()
+
+
+@pytest.mark.parametrize("use_seeds", [False, True])
+def test_default_sessions(tmp_path, monkeypatch, _installed, use_seeds):
+    from crawlme.platforms import session_path
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    monkeypatch.setenv("LLM_API_KEY", "test")
+    (tmp_path / ".crawlme").mkdir()
+    for name in ("instagram", "reddit"):
+        (tmp_path / session_path(name)).write_text(
+            json.dumps({"cookies": [{"domain": f".{name}.com", "name": "id", "value": name}]})
+        )
+    flags = ["--platform", "instagram,reddit"]
+    if use_seeds:
+        flags = ["--seeds", "https://instagram.com/a/,https://reddit.com/r/coffee/"]
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", *flags]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    expected = {"instagram"} if use_seeds else {"instagram", "reddit"}
+    assert set(captured["cfg"].browser_storage_state) == {session_path(name) for name in expected}
+    assert captured["goal"].domain_budget == 0
+    cookies = captured["overrides"]["session"].storage_state["cookies"]
+    assert {cookie["value"] for cookie in cookies} == expected
+
+
+def test_skip_unrelated_sessions(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text("invalid")
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    assert not captured["cfg"].browser_storage_state
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_session_precedence(tmp_path, monkeypatch, _installed, explicit):
+    monkeypatch.chdir(tmp_path)
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text("invalid")
+    custom = _session(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]" if explicit else custom)
+    argv = ["crawl", "run", "news", "--seeds", "https://instagram.com/a/"]
+    if explicit:
+        argv.extend(["--session", custom])
+    captured = {}
+    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        main()
+    assert captured["cfg"].browser_storage_state == [custom]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--platform", "reddit", "--no-expand-seeds"], ["--no-expand-seeds", "--platform", "reddit"]]
+)
+def test_platform_conflict(flags, capsys):
+    with patch("sys.argv", ["crawl", "run", "news", *flags]), pytest.raises(SystemExit):
+        main()
+    assert "--platform and --no-expand-seeds" in capsys.readouterr().err
+
+
+def test_preserve_other_login(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text('{"cookies":[{"name":"id","value":"x","domain":".reddit.com"}]}')
+    with patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://instagram.com/a/"]), pytest.raises(SystemExit):
+        main()
+    err = capsys.readouterr().err
+    assert "crawl session .crawlme/ig-session.json --feed instagram" in err
+    assert "--force" in err and "replace the entire file" in err
+
+
+def test_clear_preset(tmp_path, monkeypatch):
+    from crawlme.config import Settings, preset
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "from-env.json")
+    preset.save(
+        "weekly",
+        Settings(
+            prompt="news",
+            seeds=["https://example.org"],
+            since="7 days",
+            allowed_domains=["example.org"],
+            search_platforms=["reddit"],
+            browser_storage_state=["old.json"],
+        ),
+    )
+    captured = {}
+    flags = [
+        "--seeds",
+        "https://example.com",
+        "--since",
+        "",
+        "--session",
+        "",
+        "--allowed-domains",
+        "",
+        "--platform",
+        "",
+    ]
+    with (
+        patch("sys.argv", ["crawl", "run", "--preset", "weekly", *flags]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
+    cfg = captured["cfg"]
+    assert cfg.seeds == ["https://example.com"]
+    assert cfg.allowed_domains is None and cfg.since is None
+    assert not cfg.browser_storage_state and not cfg.search_platforms
+    assert not cfg.expand_seeds
+    assert preset.load("weekly")["allowed_domains"] == ["example.org"]

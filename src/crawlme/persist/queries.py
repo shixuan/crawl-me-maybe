@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+CHECKPOINT = "SELECT checkpoint_json FROM checkpoints WHERE checkpoint_id = ?"
 GOALS = "SELECT * FROM goals ORDER BY created_at"
 PAGES = "SELECT * FROM pages ORDER BY extracted_at, page_id"
 ANALYSES = "SELECT * FROM page_analyses ORDER BY analyzed_at"

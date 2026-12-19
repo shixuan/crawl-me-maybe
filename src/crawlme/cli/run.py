@@ -6,58 +6,89 @@ import argparse
 import importlib.util
 import logging
 from pathlib import Path
+from typing import Any
 
 from crawlme.browser import BrowserSession
 from crawlme.cli.cutoff import read_cutoff
 from crawlme.cli.report import Report, make_report, session_advice
-from crawlme.config import Settings
+from crawlme.config import Settings, preset
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
-from crawlme.platforms import FEEDS, resolve_sessions
+from crawlme.platforms import FEEDS, resolve_sessions, session_path
 from crawlme.runtime import Task
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
 from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.pipelines.factory import create_crawl
 from crawlme.seeds.search import select_search_adapters
-from crawlme.seeds.sources import create_source, declared_seeds
+from crawlme.seeds.sources import make_candidates, read_seeds
 
 logger = logging.getLogger(__name__)
 
 
-async def cmd_run(args: argparse.Namespace) -> Report:
-    """Run one crawl task from the parsed ``crawl run`` arguments."""
-    cfg = Settings()
-    # Flags override env/defaults (see config.py for the layering).
-    if args.result_dir is not None:
-        cfg.result_dir = Path(args.result_dir)
-    if args.ignore_robots:
-        cfg.ignore_robots = True
-    if args.recall:
-        cfg.recall = True
-    if args.analysis == "off":
-        cfg.analysis_enabled = False
-    if args.analyzer_max_chars is not None:
-        cfg.analyzer_max_chars = args.analyzer_max_chars
-    if args.fetcher is not None:
-        cfg.fetcher = args.fetcher
-    if args.expand_seeds:
-        cfg.expand_seeds = True
+def _settings(args: argparse.Namespace) -> Settings:
+    """Resolve explicit run inputs before constructing the goal or starting discovery."""
+    values: dict[str, Any] = preset.load(args.preset) if args.preset is not None else {}
+    if args.prompt is not None:
+        if not args.prompt.strip():
+            raise ValueError("Enter a non-empty crawl prompt.")
+        values["prompt"] = args.prompt
+    for key in (
+        "ignore_robots",
+        "recall",
+        "expand_seeds",
+        "result_dir",
+        "max_pages",
+        "max_tokens",
+        "max_relevant",
+        "depth_limit",
+        "domain_budget",
+        "analyzer_max_chars",
+        "fetcher",
+        "log_level",
+    ):
+        if (value := getattr(args, key)) is not None:
+            values[key] = value
+    if args.max_duration is not None:
+        values["max_duration_sec"] = args.max_duration
+    if args.draining:
+        if args.max_pages is not None and args.max_pages > 0:
+            raise ValueError("--draining and --max-pages are mutually exclusive")
+        values["max_pages"] = 0
+    if args.analysis is not None:
+        values["analysis_enabled"] = args.analysis == "on"
+    if args.dedup is not None:
+        values["dedup_enabled"] = args.dedup == "on"
+    if args.since is not None:
+        values["since"] = args.since or None
     if args.session is not None:
-        # A session supplies browser state without forcing browser fetching for every URL.
-        cfg.browser_storage_state = args.session
-    if args.log_level is not None:
-        cfg.log_level = args.log_level
-    # Apply final CLI settings even if logging was already configured.
+        if "" in args.session and args.session != [""]:
+            raise ValueError("Use --session with either file paths or a single empty value.")
+        values["browser_storage_state"] = [] if args.session == [""] else args.session
+    if args.seeds is not None:
+        values["seeds"], domains = read_seeds(args.seeds)
+        if domains is not None:
+            values["allowed_domains"] = domains
+    if args.allowed_domains is not None:
+        values["allowed_domains"] = _split(args.allowed_domains) or None
+    if args.platform is not None:
+        values["search_platforms"] = list(dict.fromkeys(_split(args.platform)))
+    if args.platform:
+        if args.expand_seeds is False:
+            raise ValueError("--platform and --no-expand-seeds are mutually exclusive")
+        values["expand_seeds"] = True
+    return Settings(**values)
+
+
+async def cmd_run(args: argparse.Namespace) -> Report:
+    """Run one crawl task from the parsed command arguments."""
+    cfg = _settings(args)
     setup_logging(cfg, force=True)
-    platforms = list(dict.fromkeys(_split(getattr(args, "platform", None))))
+    platforms = cfg.search_platforms
     unknown = set(platforms) - FEEDS.keys()
     if unknown:
         raise ValueError(f"Unknown search platforms: {', '.join(sorted(unknown))}. Choose from: {', '.join(FEEDS)}")
-    if platforms:
-        cfg.expand_seeds = True
-        cfg.search_platforms = platforms
-    seeds = _declared_seeds(args)
+    seeds = cfg.seeds
     search: list[str] = []
     if cfg.expand_seeds:
         search = [a.PLATFORM for a in select_search_adapters(FEEDS.values(), seeds, cfg.search_platforms)]
@@ -70,70 +101,42 @@ async def cmd_run(args: argparse.Namespace) -> Report:
     if not cfg.expand_seeds_count or not (cfg.llm_api_key or cfg.llm_base_url):
         search = []
     required = resolve_sessions(seeds, search)
+    if not cfg.browser_storage_state:
+        cfg.browser_storage_state = [path for path in map(session_path, required) if Path(path).is_file()]
+        if cfg.browser_storage_state:
+            logger.info("using saved sessions: %s", ", ".join(cfg.browser_storage_state))
     session, missing = BrowserSession.prepare(cfg.browser_storage_state, required)
     if missing:
         raise ValueError(session_advice(missing, cfg.browser_storage_state))
-    _check_extras(cfg, args)
-    goal = Goal(prompt=args.prompt)
-    if args.draining:
-        if args.max_pages is not None and args.max_pages > 0:
-            raise ValueError("--draining and --max-pages are mutually exclusive")
-        goal.max_pages = 0
-    elif args.max_pages is not None:
-        goal.max_pages = args.max_pages
-    goal.recall = cfg.recall
-    if args.max_relevant is not None:
-        goal.max_relevant = args.max_relevant
-    if args.max_tokens is not None:
-        goal.max_tokens = args.max_tokens
-    if args.max_duration is not None:
-        goal.max_duration_sec = args.max_duration
-    # Disable the default domain ceiling for session-based runs on a shared host.
-    if args.session and args.domain_budget is None:
-        args.domain_budget = 0
-        logger.debug("run.platform domain_budget=%d", args.domain_budget)
-    if args.depth_limit is not None:
-        goal.depth_limit = args.depth_limit
-    if args.domain_budget is not None:
-        goal.domain_budget = args.domain_budget
-    if args.since is not None:
-        goal.since = read_cutoff(args.since, flag="--since")
+    _check_extras(cfg, explicit_session=bool(args.session))
+    goal = Goal.from_settings(cfg)
+    if cfg.since is not None:
+        goal.since = read_cutoff(cfg.since, flag="--since")
 
-    # Before the run directory exists and before the enhancer spends a
-    # call: bad arguments should cost nothing.
-    source = create_source(args.seeds)
+    if args.save_preset is not None:
+        path = preset.save(args.save_preset, cfg)
+        print(f"Saved preset {args.save_preset} to {path}")
 
     task = Task(goal_id=goal.goal_id)
     pipeline = create_crawl(
         cfg,
         goal=goal,
         session=session,
-        ranking_enabled=True,
-        dedup_enabled=getattr(args, "dedup", "on") == "on",
+        ranking_enabled=cfg.ranking_enabled,
+        dedup_enabled=cfg.dedup_enabled,
     )
     engine = create_engine(pipeline, monitor=create_monitor(pipeline), checkpoint=pipeline.save_checkpoint)
     # The run dir exists now: log to its file from here on, so the
     # Goal Enhancer's early lines land in the file too.
     pipeline.attach_log_file()
 
-    candidates = await source.discover(goal)
-    # The flag is the run stating its scope; a seeds file may also carry
-    # one, and the flag outranks it for the same reason --since does.
-    allowed_domains: set[str] | None = set(_split(args.allowed_domains)) or None
-    if allowed_domains is None:
-        allowed_domains = source.allowed_domains
-
+    candidates = make_candidates(cfg.seeds)
     await pipeline.startup(
         goal,
         candidates,
-        allowed_domains=allowed_domains,
-        preserve_since=args.since is not None,
+        preserve_since=cfg.since is not None,
     )
-
-    logger.info(
-        "looking for: %s",
-        args.prompt,
-    )
+    logger.info("looking for: %s", cfg.prompt)
 
     await engine.run(CrawlInput(goal, task))
     summary = pipeline.summary()
@@ -149,14 +152,14 @@ _EXTRAS = {
 }
 
 
-def _check_extras(cfg: Settings, args: argparse.Namespace) -> None:
+def _check_extras(cfg: Settings, *, explicit_session: bool = False) -> None:
     """Reject explicitly requested features with missing dependencies before startup."""
     wanted: list[tuple[str, str]] = []
-    if any(_looks_like_a_feed(u) for u in _declared_seeds(args)):
+    if any(_looks_like_a_feed(u) for u in cfg.seeds):
         wanted.append(("feedparser", "a feed among the seeds"))
     # Explicit browser use can be checked before creating a run.
     if cfg.browser_storage_state:
-        wanted.append(("playwright", "--session" if args.session else "BROWSER_STORAGE_STATE"))
+        wanted.append(("playwright", "--session" if explicit_session else "saved browser session"))
     elif cfg.fetcher == "browser":
         wanted.append(("playwright", "--fetcher browser"))
     missing = [(m, flag) for m, flag in wanted if importlib.util.find_spec(m) is None]
@@ -175,11 +178,6 @@ def _check_extras(cfg: Settings, args: argparse.Namespace) -> None:
 def _looks_like_a_feed(url: str) -> bool:
     """Recognize common feed URL shapes for an early dependency check."""
     return any(hint in url.lower() for hint in ("rss", "atom", "/feed", "feed.xml", "feeds/"))
-
-
-def _declared_seeds(args: argparse.Namespace) -> list[str]:
-    """Read declared seed URLs from flags or a JSON file without network access."""
-    return declared_seeds(args.seeds)
 
 
 def _split(value: str | None) -> list[str]:

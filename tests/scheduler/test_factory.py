@@ -5,9 +5,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
+from crawlme.analysis import Analyzer
+from crawlme.browser import BrowserSession
 from crawlme.config import Settings
+from crawlme.goals.enhancer import GoalEnhancer
 from crawlme.pioneer.ranker import LLMRanker
 from crawlme.scheduler.pipelines.crawl import CrawlInput
+from crawlme.scheduler.workers import AnalysisWorker, DiscoveryWorker, FetchWorker
+from crawlme.seeds import SeedExpander
 from tests.scheduler.helpers import create_crawl
 
 
@@ -40,7 +45,7 @@ def test_sched_run_state(tmp_path: Path):
 async def test_expander_created_once(tmp_path, monkeypatch, injected):
     from crawlme.goals import Goal
     from crawlme.pioneer import Candidate
-    from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
+    from crawlme.seeds import SeedProposer, SeedSearch
     from crawlme.urls import URL
 
     expander = SeedExpander(SeedSearch(None), SeedProposer(None))
@@ -73,7 +78,7 @@ async def test_seed_verification_robots(tmp_path, monkeypatch, disallow, ignore)
     from crawlme.digest import FetchResult, Payload
     from crawlme.goals import Goal
     from crawlme.seeds import SeedProposer
-    from crawlme.seeds.sources import ManualSource
+    from crawlme.seeds.sources import make_candidates
 
     url = "https://example.com/source"
     calls = []
@@ -100,7 +105,7 @@ async def test_seed_verification_robots(tmp_path, monkeypatch, disallow, ignore)
     )
     scheduler = create_crawl(cfg, fetcher=MagicMock(fetch=fetch, aclose=AsyncMock()))
     goal = Goal(prompt="compiler safety")
-    seeds = await ManualSource(["https://example.com/start"]).discover(goal)
+    seeds = make_candidates(["https://example.com/start"])
     try:
         kept = await scheduler.pipeline.expand_seeds(goal, seeds)
         assert bool(kept) == (ignore or not disallow)
@@ -126,7 +131,7 @@ async def test_seed_failure(tmp_path, monkeypatch):
     from crawlme.goals import Goal
     from crawlme.llm import Client
     from crawlme.runtime import Task
-    from crawlme.seeds.sources import ManualSource
+    from crawlme.seeds.sources import make_candidates
 
     calls = []
 
@@ -154,7 +159,7 @@ async def test_seed_failure(tmp_path, monkeypatch):
     task = Task(goal_id=goal.goal_id)
     fetcher = MagicMock(fetch=AsyncMock(side_effect=RuntimeError("Unexpected fetch")), aclose=AsyncMock())
     scheduler = create_crawl(cfg, goal=goal, fetcher=fetcher)
-    seeds = await ManualSource(["https://example.com/start"]).discover(goal)
+    seeds = make_candidates(["https://example.com/start"])
     from crawlme.llm import RemoteError
 
     with pytest.raises(RemoteError):
@@ -198,7 +203,7 @@ def test_replay_shared_dependencies(tmp_path, monkeypatch):
     budget = TokenBudget(100)
     storage = Storage(str(tmp_path / "crawl.db"), str(tmp_path / "raw"))
     builders = []
-    for component in (factory.Analyzer, factory.Grouper, factory.GoalEnhancer):
+    for component in (Analyzer, factory.Grouper, GoalEnhancer):
         build = MagicMock(return_value=MagicMock())
         monkeypatch.setattr(component, "from_settings", build)
         builders.append(build)
@@ -234,7 +239,7 @@ def test_optional_dependency(tmp_path, monkeypatch, component, selection):
 
     cfg = Settings(_env_file=None, result_dir=tmp_path, expand_seeds=True, llm_api_key="", llm_base_url="")
     budget = TokenBudget(100)
-    components = {"ranker": factory.LLMRanker, "seed_expander": factory.SeedExpander, "grouper": factory.Grouper}
+    components = {"ranker": LLMRanker, "seed_expander": SeedExpander, "grouper": factory.Grouper}
     builders = {}
     for name, cls in components.items():
         builder = MagicMock(return_value=MagicMock(spec=cls))
@@ -270,16 +275,16 @@ def test_injected_workers(tmp_path, monkeypatch):
         (factory, "_build_fetcher"),
         (factory, "_build_harvester"),
         (factory, "create_dedup"),
-        (factory.Analyzer, "from_settings"),
-        (factory.GoalEnhancer, "from_settings"),
+        (Analyzer, "from_settings"),
+        (GoalEnhancer, "from_settings"),
     ):
         builder = MagicMock()
         monkeypatch.setattr(owner, name, builder)
         builders.append(builder)
-    fetch = MagicMock(spec=factory.FetchWorker)
-    discovery = MagicMock(spec=factory.DiscoveryWorker)
-    analysis = MagicMock(spec=factory.AnalysisWorker, analyzer=None)
-    enhancer = MagicMock(spec=factory.GoalEnhancer)
+    fetch = MagicMock(spec=FetchWorker)
+    discovery = MagicMock(spec=DiscoveryWorker)
+    analysis = MagicMock(spec=AnalysisWorker, analyzer=None)
+    enhancer = MagicMock(spec=GoalEnhancer)
     dedup = MagicMock(spec=factory.DedupPipeline, grouper=None)
     pipeline = factory.create_crawl(
         Settings(result_dir=tmp_path),
@@ -383,8 +388,8 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch, prepar
     from crawlme.scheduler.pipelines import factory
 
     state = {"cookies": [{"name": "s", "value": "secret", "domain": ".reddit.com", "path": "/"}], "origins": []}
-    loader = MagicMock(return_value=factory.BrowserSession(state))
-    monkeypatch.setattr(factory.BrowserSession, "load", loader)
+    loader = MagicMock(return_value=BrowserSession(state))
+    monkeypatch.setattr(BrowserSession, "load", loader)
     fetcher_builder = MagicMock(return_value=MagicMock())
     expander_builder = MagicMock(return_value=MagicMock())
     monkeypatch.setattr(factory, "_build_fetcher", fetcher_builder)
@@ -396,7 +401,7 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch, prepar
         llm_api_key="",
         llm_base_url="",
     )
-    session = factory.BrowserSession(state) if prepared else None
+    session = BrowserSession(state) if prepared else None
     factory.create_crawl(cfg, session=session)
     if prepared:
         loader.assert_not_called()
@@ -405,3 +410,24 @@ def test_search_and_fetch_share_one_loaded_session(tmp_path, monkeypatch, prepar
     assert fetcher_builder.call_args.kwargs["storage_state"] is state
     assert expander_builder.call_args.kwargs["storage_state"] is state
     assert "secret" not in cfg.model_dump_json()
+
+
+async def test_domain_scope(tmp_path):
+    from crawlme.goals import Goal
+    from crawlme.pioneer.prefilter import Decision
+    from crawlme.seeds.sources import make_candidates
+
+    cfg = Settings(result_dir=tmp_path, allowed_domains=["example.org"])
+    goal = Goal(prompt="news")
+    crawl = create_crawl(cfg, goal=goal).pipeline
+    seeds = make_candidates(["https://example.org/", "https://outside.org/"])
+    assert await crawl.ingest_seeds(goal, seeds) == 1
+    restored = create_crawl(Settings(**cfg.checkpoint_dump()), goal=goal).pipeline
+    restored.frontier.restore(crawl.frontier.dump())
+    for pipeline in (crawl, restored):
+        page = pipeline._page
+        ctx = page._frontier.get_prefilter_context()
+        for host, expected in [("example.org", Decision.ALLOW), ("outside.org", Decision.DROP)]:
+            link = make_candidates([f"https://{host}/next"])[0]
+            link.url = pipeline._canonicalizer.canonicalize(link.url.raw, link.url.raw)
+            assert page._prefilter.check(link, goal, ctx)[0] == expected

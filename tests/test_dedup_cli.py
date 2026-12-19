@@ -56,7 +56,7 @@ async def test_existing_results_command(tmp_path, monkeypatch, capsys, fail):
 
     monkeypatch.setattr("crawlme.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
     monkeypatch.setattr("crawlme.scheduler.pipelines.factory.Grouper.from_settings", build)
-    monkeypatch.setattr("crawlme.cli.close_litellm_clients", AsyncMock())
+    monkeypatch.setattr("crawlme.llm.close_litellm_clients", AsyncMock())
     args = argparse.Namespace(
         command="dedup",
         task_id=task.task_id,
@@ -84,7 +84,7 @@ async def test_missing_task_returns_failure_without_llm(tmp_path, monkeypatch, c
     monkeypatch.setattr("crawlme.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
     factory = AsyncMock()
     monkeypatch.setattr("crawlme.scheduler.pipelines.factory.Grouper.from_settings", factory)
-    monkeypatch.setattr("crawlme.cli.close_litellm_clients", AsyncMock())
+    monkeypatch.setattr("crawlme.llm.close_litellm_clients", AsyncMock())
     args = argparse.Namespace(
         command="dedup", task_id="missing", goal=None, result_dir=None, log_level="OFF", max_tokens=None
     )

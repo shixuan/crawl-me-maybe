@@ -56,6 +56,7 @@ class FrontierItem(BaseModel):
     seed_ext: bool = False
     status: FrontierItemStatus = "QUEUED"
     attempts: int = 0
-    next_available_at: datetime.datetime = Field(default_factory=_utcnow)
+    # Only explicit cooldowns should delay dispatch if the system clock moves backwards.
+    next_available_at: datetime.datetime = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     enqueued_at: datetime.datetime = Field(default_factory=_utcnow)
     seq: int = 0

@@ -89,6 +89,7 @@ saved page inputs. Dashed arrows show delayed work or candidates for a later pas
 | Location | Responsibility |
 |---|---|
 | `cli/` | Parse commands, apply settings, build goals, report results |
+| `config/` | Define settings, select fields for each configuration source and manage named presets |
 | `cli/__init__.py` | Dispatch commands, close LLM clients, emit reports and apply exit codes |
 | `cli/report.py` | Format crawl, replay and dedup reports and derive exit codes |
 | `scheduler/engine/factory.py` | Create a generic Engine and bind a supplied Pipeline |
@@ -172,6 +173,28 @@ and payloads, and discovers candidates without publishing an unextracted Page ro
 `create_crawl(..., fetcher=stub)` overrides a component.
 `create_crawl(..., ranker=stub)` supplies the ranker used by RankingWorker.
 
+## Run configuration
+
+[Settings](../src/crawlme/config/settings.py) defines the defaults and scope of each field.
+The environment reader, preset writer and checkpoint writer derive their field sets
+from these annotations. Unmarked fields stay local to the settings instance.
+
+| Annotation | Read from shell or `.env` | Save in preset | Save in checkpoint | Example |
+|---|---|---|---|---|
+| `EnvOnly` | Yes | No | No | `llm_api_key` |
+| `TaskOption` | No | Yes | Yes | `max_pages` |
+| `RuntimeOption` | Yes | No | Yes | `llm_model` |
+| `SharedOption` | Yes | Yes | Yes | `log_level` |
+
+For a new task, the CLI overlays explicit arguments on the preset before constructing
+`Settings`. The shell, then `.env`, then built-in defaults supply missing values.
+Loading a preset leaves both the process environment and `.env` unchanged.
+
+`--save-preset` saves all preset fields after resolving seed inputs and session paths.
+`crawl preset save NAME --from-task TASK_ID` selects the same fields from the latest
+compatible checkpoint. Only resume restores execution state, including the frontier
+and budget usage.
+
 ## Crawl lifecycle
 
 1. The CLI applies flags, validates dependencies and session settings, and creates
@@ -239,6 +262,8 @@ its platform in `metadata.text_source`. Analysis still applies its character lim
 ### Browser sessions
 
 `crawl run` resolves session requirements from seed URLs and active search platforms.
+When the configured path list is empty, the CLI looks under `.crawlme/` for the
+default files of platforms requiring login. Explicit paths replace the entire list.
 `BrowserSession.prepare()` loads the files once and checks the required domains
 for a cookie that has not expired or a nonempty localStorage entry. A site can still
 reject the login. Search and page fetching share the merged browser state.

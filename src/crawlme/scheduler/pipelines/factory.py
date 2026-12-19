@@ -5,41 +5,33 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 from enum import Enum, auto
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from crawlme.analysis import Analyzer
-from crawlme.browser import BrowserSession
-from crawlme.checkpoint import Checkpointer
 from crawlme.config import Settings
 from crawlme.dedup import Grouper
-from crawlme.digest import Extractor, TrafExtractor
-from crawlme.digest.fetcher import DispatchingFetcher, Fetcher, HttpFetcher
-from crawlme.discovery import Harvester
 from crawlme.errors import ErrorHandler
 from crawlme.goals import Goal
-from crawlme.goals.enhancer import GoalEnhancer
 from crawlme.llm import Client, Stage, TokenBudget
 from crawlme.persist import Storage
-from crawlme.pioneer.buffer import RoundRobinBuffer
-from crawlme.pioneer.frontier import Frontier
-from crawlme.pioneer.prefilter import PreFilter
-from crawlme.pioneer.ranker import LLMRanker, Ranker
-from crawlme.pioneer.robots import RobotsPolicy
-from crawlme.platforms import ADAPTERS, FeedAdapter, requires_session
-from crawlme.runtime import Limits, Progress, RunState, Stats, Tracker
-from crawlme.scheduler.pipelines.crawl import CrawlPipeline
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
-from crawlme.scheduler.pipelines.page import PagePipeline
-from crawlme.scheduler.pipelines.replay import ReplayError, ReplayPipeline
-from crawlme.scheduler.workers import (
-    AnalysisWorker,
-    DiscoveryWorker,
-    FetchWorker,
-    PersistWorker,
-    RankingWorker,
-)
-from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
-from crawlme.urls import Canonicalizer
+
+if TYPE_CHECKING:
+    from crawlme.analysis import Analyzer
+    from crawlme.browser import BrowserSession
+    from crawlme.digest import Extractor, Fetcher
+    from crawlme.discovery import Harvester
+    from crawlme.goals.enhancer import GoalEnhancer
+    from crawlme.pioneer.frontier import Frontier
+    from crawlme.pioneer.prefilter import PreFilter
+    from crawlme.pioneer.ranker import Ranker
+    from crawlme.pioneer.robots import RobotsPolicy
+    from crawlme.platforms import FeedAdapter
+    from crawlme.runtime import RunState, Tracker
+    from crawlme.scheduler.pipelines.crawl import CrawlPipeline
+    from crawlme.scheduler.pipelines.replay import ReplayPipeline
+    from crawlme.scheduler.workers import AnalysisWorker, DiscoveryWorker, FetchWorker, PersistWorker
+    from crawlme.seeds import SeedExpander
+    from crawlme.urls import Canonicalizer
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +72,21 @@ def create_crawl(
     dedup: DedupPipeline | None = None,
 ) -> CrawlPipeline:
     """Assemble crawl dependencies; explicit None disables ranker, seed_expander and grouper."""
+    from crawlme.analysis import Analyzer
+    from crawlme.browser import BrowserSession
+    from crawlme.checkpoint import Checkpointer
+    from crawlme.goals.enhancer import GoalEnhancer
+    from crawlme.pioneer.buffer import RoundRobinBuffer
+    from crawlme.pioneer.frontier import Frontier
+    from crawlme.pioneer.prefilter import PreFilter
+    from crawlme.pioneer.ranker import LLMRanker
+    from crawlme.pioneer.robots import RobotsPolicy
+    from crawlme.runtime import Limits, Progress, RunState, Stats, Tracker
+    from crawlme.scheduler.pipelines.crawl import CrawlPipeline
+    from crawlme.scheduler.pipelines.page import PagePipeline
+    from crawlme.scheduler.workers import AnalysisWorker, DiscoveryWorker, FetchWorker, PersistWorker, RankingWorker
+    from crawlme.urls import Canonicalizer
+
     if tracking is not None and run_state is not None and tracking.state is not run_state:
         raise ValueError("run_state must be tracking.state when both are supplied")
     if session is None:
@@ -93,7 +100,8 @@ def create_crawl(
         tracking = Tracker(run_state)
     if frontier is None:
         frontier = Frontier(
-            domain_budget=goal.domain_budget if goal else 50,
+            domain_budget=goal.domain_budget if goal else settings.domain_budget,
+            allowed_domains=set(settings.allowed_domains) if settings.allowed_domains else None,
             buffer=RoundRobinBuffer(capacity=settings.candidate_buffer_size),
         )
     if storage is None:
@@ -143,7 +151,7 @@ def create_crawl(
     if persist is None:
         persist = PersistWorker(storage)
     if extractor is None:
-        extractor = TrafExtractor(adapters=adapters_for(settings))
+        extractor = _build_extractor(settings)
     if discovery is None:
         if harvester is None:
             harvester = _build_harvester(settings, canonicalizer)
@@ -238,6 +246,11 @@ def create_replay(
     dedup_enabled: bool = True,
 ) -> ReplayPipeline:
     """Assemble replay analysis and grouping with one budget and error handler."""
+    from crawlme.analysis import Analyzer
+    from crawlme.goals.enhancer import GoalEnhancer
+    from crawlme.scheduler.pipelines.replay import ReplayError, ReplayPipeline
+    from crawlme.scheduler.workers import AnalysisWorker
+
     if analyzer is None:
         analyzer = Analyzer.from_settings(settings, budget=budget)
         if analyzer is None:
@@ -248,7 +261,7 @@ def create_replay(
     error_handler = ErrorHandler()
     return ReplayPipeline(
         settings,
-        extractor=TrafExtractor(adapters=adapters_for(settings)),
+        extractor=_build_extractor(settings),
         storage=storage,
         budget=budget,
         analysis=AnalysisWorker(
@@ -288,11 +301,21 @@ def _payload_filter(settings: Settings) -> Callable[[str, str], bool] | None:
 
 def adapters_for(settings: Settings) -> list[FeedAdapter]:
     """Return registered adapters in priority order, excluding session-required ones without a session."""
+    from crawlme.platforms import ADAPTERS, requires_session
+
     has_session = bool(settings.browser_storage_state)
     return [a for a in ADAPTERS if has_session or not requires_session(a.PLATFORM, "fetch")]
 
 
+def _build_extractor(settings: Settings) -> Extractor:
+    from crawlme.digest import TrafExtractor
+
+    return TrafExtractor(adapters=adapters_for(settings))
+
+
 def _build_harvester(settings: Settings, canonicalizer: Canonicalizer) -> Harvester:
+    from crawlme.discovery import Harvester
+
     return Harvester(canonicalizer, adapters=adapters_for(settings))
 
 
@@ -300,6 +323,8 @@ def _build_fetcher(settings: Settings, *, storage_state: dict[str, Any] | None) 
     """Force browser fetching when configured; otherwise dispatch per URL."""
     if settings.fetcher == "browser":
         return _build_browser_fetcher(settings, storage_state=storage_state)
+    from crawlme.digest.fetcher import DispatchingFetcher
+
     return DispatchingFetcher(
         http=_build_http_fetcher(settings),
         browser=_build_browser_fetcher(settings, storage_state=storage_state),
@@ -308,6 +333,8 @@ def _build_fetcher(settings: Settings, *, storage_state: dict[str, Any] | None) 
 
 
 def _build_http_fetcher(settings: Settings) -> Fetcher:
+    from crawlme.digest.fetcher import HttpFetcher
+
     return HttpFetcher(
         user_agents=list(settings.user_agents),
         connect_timeout=settings.fetch_timeout_connect,
@@ -342,6 +369,7 @@ def _build_seed_expander(
     """Assemble search and proposals with a shared seeds-stage client."""
     from crawlme.digest.fetcher import PlaywrightFetcher
     from crawlme.platforms import FEEDS
+    from crawlme.seeds import SeedExpander, SeedProposer, SeedSearch
 
     adapters = tuple(FEEDS.values())
     platforms = tuple(settings.search_platforms)

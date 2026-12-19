@@ -53,8 +53,12 @@ def session_advice(
         action = "crawling" if requirement.operation == "fetch" else "searching"
         lines.append(f"{action} {name} needs a session.")
         lines.append(f"  Create one with: {session_command(name)}")
-    files = [*paths, *(session_path(name) for name in missing)]
-    lines.append(f"  Rerun with --session {shlex.join(files)}")
+    lines.append("  Add --force to the session command only if you want to replace the entire file.")
+    if paths:
+        files = dict.fromkeys([*paths, *(session_path(name) for name in missing)])
+        lines.append(f"  Rerun with --session {shlex.join(files)}")
+    else:
+        lines.append("  Then rerun the same command. Matching sessions are loaded from .crawlme/.")
     return "\n".join(lines)
 
 

@@ -6,15 +6,46 @@ import asyncio
 import copy
 import datetime
 import json
+from pathlib import Path
 from typing import Any
 
 from crawlme.checkpoint.checkpointable import Checkpointable
-from crawlme.config import Settings
+from crawlme.config.settings import CHECKPOINT_FIELDS, Settings
 from crawlme.goals import Goal
 from crawlme.persist import Storage
+from crawlme.persist.read import read_checkpoint
 from crawlme.runtime import Task
 
-VERSION = 2
+VERSION = 3
+
+
+def _check_version(payload: dict[str, Any]) -> None:
+    version = payload.get("version") if isinstance(payload, dict) else None
+    if type(version) is not int or version != VERSION:
+        raise ValueError(f"unsupported checkpoint version {version!r}; expected {VERSION}")
+
+
+def decode_checkpoint(raw: str, task_id: str) -> tuple[dict[str, Any], Settings]:
+    """Check the format and ownership before restoring settings from a stored snapshot."""
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid checkpoint for task {task_id}.") from exc
+    _check_version(payload)
+    task = payload.get("task")
+    if not isinstance(task, dict) or task.get("task_id") != task_id:
+        raise ValueError(f"Invalid checkpoint for task {task_id}.")
+    saved = payload.get("settings")
+    if not isinstance(saved, dict) or saved.keys() != CHECKPOINT_FIELDS:
+        raise ValueError("Invalid checkpoint settings.")
+    return payload, Settings(**saved)
+
+
+async def load_settings(result_dir: Path, task_id: str) -> Settings:
+    """Read the latest task settings without opening a writer or resuming the crawl."""
+    raw = await read_checkpoint(result_dir, task_id)
+    _, settings = decode_checkpoint(raw, task_id)
+    return settings
 
 
 class Checkpointer:
@@ -57,7 +88,7 @@ class Checkpointer:
                 "frontier": frontier,
                 "goal": self._goal.model_dump(mode="json"),
                 "task": self._task.model_dump(mode="json"),
-                "settings": self.settings.model_dump(mode="json", exclude={"llm_api_key", "llm_base_url"}),
+                "settings": self.settings.checkpoint_dump(),
                 **self._features,
                 "robots": self.robots.dump(),
                 "state": runtime,
@@ -80,9 +111,7 @@ class Checkpointer:
             await self.storage.flush()
 
     async def restore(self, payload: dict[str, Any]) -> None:
-        version = payload.get("version")
-        if type(version) is not int or version != VERSION:
-            raise ValueError(f"unsupported checkpoint version {version!r}; expected {VERSION}; cannot resume this run")
+        _check_version(payload)
         if payload["retries"] and self.analysis is None:
             raise ValueError("checkpoint needs an analyzer; configure LLM credentials before resuming")
         payload = copy.deepcopy(payload)

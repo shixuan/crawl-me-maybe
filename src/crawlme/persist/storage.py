@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any
 
 import aiosqlite
 
+from crawlme.config import DEFAULTS
 from crawlme.persist import queries
 
 if TYPE_CHECKING:
@@ -28,12 +29,12 @@ CREATE TABLE IF NOT EXISTS goals (
     goal_statement TEXT DEFAULT '',
     keywords   TEXT DEFAULT '[]',
     since      TEXT,
-    max_pages  INTEGER DEFAULT 500,
-    max_tokens INTEGER DEFAULT 500000,
-    max_duration_sec INTEGER DEFAULT 3600,
-    relevance_threshold REAL DEFAULT 0.7,
-    depth_limit INTEGER DEFAULT 5,
-    domain_budget INTEGER DEFAULT 50,
+    max_pages  INTEGER,
+    max_tokens INTEGER,
+    max_duration_sec INTEGER,
+    relevance_threshold REAL,
+    depth_limit INTEGER,
+    domain_budget INTEGER,
     extraction_spec TEXT,
     time_policy TEXT,
     created_at TEXT NOT NULL
@@ -404,12 +405,12 @@ class Storage:
                 goal_json.get("goal_statement", ""),
                 json.dumps(goal_json.get("keywords", [])),
                 goal_json.get("since"),
-                goal_json.get("max_pages", 500),
-                goal_json.get("max_tokens", 500_000),
-                goal_json.get("max_duration_sec", 3600),
-                goal_json.get("relevance_threshold", 0.7),
-                goal_json.get("depth_limit", 5),
-                goal_json.get("domain_budget", 50),
+                goal_json.get("max_pages", DEFAULTS.max_pages),
+                goal_json.get("max_tokens", DEFAULTS.max_tokens),
+                goal_json.get("max_duration_sec", DEFAULTS.max_duration_sec),
+                goal_json.get("relevance_threshold", DEFAULTS.relevance_threshold),
+                goal_json.get("depth_limit", DEFAULTS.depth_limit),
+                goal_json.get("domain_budget", DEFAULTS.domain_budget),
                 json.dumps(goal_json.get("extraction_spec")),
                 goal_json.get("time_policy"),
                 goal_json.get("created_at", ""),
@@ -662,10 +663,10 @@ class Storage:
             ),
         )
 
-    async def get_checkpoint(self, checkpoint_id: str) -> dict[str, Any] | None:
-        cur = await self._execute_now("SELECT * FROM checkpoints WHERE checkpoint_id = ?", (checkpoint_id,))
+    async def get_checkpoint(self, checkpoint_id: str) -> str | None:
+        cur = await self._execute_now(queries.CHECKPOINT, (checkpoint_id,))
         row = await cur.fetchone()
-        return dict(row) if row else None
+        return str(row[0]) if row is not None else None
 
     # events -------------------------------------------------------------
 
