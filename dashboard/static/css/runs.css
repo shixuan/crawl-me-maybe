@@ -1,3 +1,8 @@
+#no-runs { grid-column: 1 / -1; padding: 18vh 0 44px; }
+#no-runs h2 { margin: 0; color: var(--ink); font-size: 24px; }
+#no-runs p { margin: 4px 0 20px; }
+#no-runs .action { display: inline-block; padding: 11px 24px; font-size: 15px; }
+
 /* -- run list ------------------------------------------------------- */
 
 .rail-card { max-height: calc(100vh - 130px); display: flex; flex-direction: column; }
@@ -33,30 +38,14 @@
 .run-sub { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
 
 .run-id { overflow-wrap: anywhere; }
-dialog {
-  width: min(28rem, 90vw);
-  max-height: 80vh;
-  height: min(28rem, 80vh);
-  padding: 18px;
-  border: 0;
-  border-radius: var(--round);
-  color: var(--ink);
-  background: var(--card);
-  box-shadow: var(--shadow-hover);
-}
-dialog::backdrop { background: rgb(0 0 0 / 32%); }
-dialog header, .baseline-row { display: flex; align-items: center; gap: 8px; }
-dialog header { justify-content: space-between; margin-bottom: 10px; }
-dialog .card-title { margin: 0; }
-.baseline-row { position: relative; padding: 5px 0; }
+
+.baseline-row { display: flex; align-items: center; gap: 8px; position: relative; padding: 5px 0; }
 .baseline-choice { flex: 1; min-width: 0; margin: 0; }
-dialog header .action, .prompt-info {
+.prompt-info {
   width: 28px;
   height: 28px;
   padding: 0;
   border-radius: 50%;
-}
-.prompt-info {
   font: 600 13px var(--rounded);
   color: var(--muted);
   background: var(--control);

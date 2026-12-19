@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -125,6 +126,9 @@ async def cmd_run(args: argparse.Namespace) -> Report:
         ranking_enabled=cfg.ranking_enabled,
         dedup_enabled=cfg.dedup_enabled,
     )
+    if args.print_start:
+        event = {"event": "task_started", "task_id": task.task_id, "run_dir": str(pipeline.run_dir)}
+        print(json.dumps(event), flush=True)
     engine = create_engine(pipeline, monitor=create_monitor(pipeline), checkpoint=pipeline.save_checkpoint)
     # The run dir exists now: log to its file from here on, so the
     # Goal Enhancer's early lines land in the file too.

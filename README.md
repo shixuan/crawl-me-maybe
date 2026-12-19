@@ -51,6 +51,8 @@ python3 scripts/wizard.py --env      # Install dependencies and optional sources
 python3 scripts/wizard.py --session  # Choose platforms and save browser sessions
 ```
 
+**Install from the dashboard.** With Python 3.10 or newer, run `python3 dashboard/serve.py` from the project folder and open [the dashboard](http://127.0.0.1:8765). If the app is missing, choose **install** to create or reuse `.venv` and install the core package. When installation finishes, choose **refresh** to open the dashboard. Use the wizard above for model credentials and optional sources.
+
 For manual setup on macOS or Linux, run these commands from the project folder. The last command preserves an existing `.env` file.
 
 ```bash

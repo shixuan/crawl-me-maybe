@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from crawlme.util.dates import _utcnow
 from crawlme.util.ids import _new_id
 
+RESUMABLE = frozenset({"RUNNING", "INTERRUPTED", "FAILED"})
 TaskState = Literal["CREATED", "RUNNING", "INTERRUPTED", "STOPPING", "COMPLETED", "FAILED"]
 
 

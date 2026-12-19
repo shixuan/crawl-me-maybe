@@ -16,6 +16,7 @@ from crawlme.persist import Lock, Storage
 from crawlme.persist.read import find_run_dir
 from crawlme.platforms import FEEDS, resolve_sessions, session_path
 from crawlme.runtime import Task
+from crawlme.runtime.task import RESUMABLE
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
 from crawlme.scheduler.pipelines.crawl import CrawlInput
@@ -33,7 +34,7 @@ async def cmd_resume(args: argparse.Namespace) -> Report:
         lock.acquire()
         await storage.start()
         task_row = await storage.get_task(args.task_id)
-        if task_row is None or task_row["state"] not in {"RUNNING", "INTERRUPTED", "FAILED"}:
+        if task_row is None or task_row["state"] not in RESUMABLE:
             raise ValueError("only interrupted or failed runs can be resumed")
         raw = await storage.get_checkpoint(f"{args.task_id}-latest")
         if raw is None:

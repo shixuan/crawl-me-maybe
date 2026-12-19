@@ -262,15 +262,16 @@ def test_dashboard_assets(completed_run):
     with httpx.Client(base_url=url, trust_env=False) as client:
         assert 'src="js/app.js"' in client.get("/").text
         assert client.get("/js/app.js").status_code == 200
+        assert "version" in client.get("/api/version").json()
         assert client.get("/css/base.css").status_code == 200
         assert client.get("/serve.py").status_code == 404
         assert client.get("/reader.py").status_code == 404
 
 
-@pytest.mark.browser
-def test_dashboard_results(completed_run):
+@pytest.fixture
+def dashboard_page(completed_run):
     pytest.importorskip("playwright")
-    from playwright.sync_api import expect, sync_playwright
+    from playwright.sync_api import sync_playwright
 
     url, _ = completed_run
     with sync_playwright() as playwright:
@@ -283,13 +284,46 @@ def test_dashboard_results(completed_run):
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(url)
-            expect(page.locator("#cards > .result")).to_have_count(1)
-            expect(page.locator("#cards")).to_contain_text("Open workshop")
-            page.locator("#when-chips button", has_text="past").click()
-            expect(page.locator("#cards > .result")).to_have_count(2)
-            expect(page.locator("#cards")).to_contain_text("Expired workshop")
-            page.locator("#chips button", has_text="irrelevant").click()
-            expect(page.locator("#cards")).to_contain_text("No workshop is offered on this page.")
+            yield page
             assert not errors
         finally:
             browser.close()
+
+
+@pytest.mark.browser
+def test_dashboard_results(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    expect(page.locator("#cards > .result")).to_have_count(1)
+    expect(page.locator("#cards")).to_contain_text("Open workshop")
+    page.locator("#when-chips button", has_text="past").click()
+    expect(page.locator("#cards > .result")).to_have_count(2)
+    expect(page.locator("#cards")).to_contain_text("Expired workshop")
+    page.locator("#chips button", has_text="irrelevant").click()
+    expect(page.locator("#cards")).to_contain_text("No workshop is offered on this page.")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width", [390, 1280])
+def test_drawer_history(dashboard_page, width):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.set_viewport_size({"width": width, "height": 720})
+    page.locator("#q").fill("workshop")
+    menu = page.locator("#menu")
+    drawer = page.locator("#drawer")
+    menu.click()
+    expect(drawer.locator('[aria-current="page"]')).to_have_text("dashboard")
+    page.keyboard.press("Escape")
+    expect(drawer).to_be_hidden()
+    menu.click()
+    drawer.get_by_text("model", exact=True).click()
+    expect(drawer).to_be_hidden()
+    expect(page.locator('[data-page="settings/model"]')).to_be_visible()
+    page.go_back()
+    expect(page.locator("#q")).to_have_value("workshop")
+    expect(page.locator("#q")).to_be_visible()
+    page.go_forward()
+    expect(page.locator('[data-page="settings/model"]')).to_be_visible()

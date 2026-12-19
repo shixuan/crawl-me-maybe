@@ -72,6 +72,17 @@ def _capturing_factory(captured: dict):
     return _capture
 
 
+def test_print_start(capsys):
+    with (
+        patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org", "--print-start"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})),
+    ):
+        main()
+    event = json.loads(capsys.readouterr().out.splitlines()[0])
+    assert event["event"] == "task_started"
+    assert event["task_id"] and event["run_dir"]
+
+
 @pytest.mark.parametrize(("flag", "enabled"), [("--expand-seeds", True), ("--no-expand-seeds", False)])
 def test_seed_expansion_flag(flag, enabled):
     captured: dict = {}

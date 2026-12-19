@@ -33,7 +33,9 @@ def main() -> None:
             sys.exit(f"Found Python {platform.python_version()}. Install Python 3.10 or later.")
         print(accent("Crawl Me Maybe setup"))
         if step in ("all", "model"):
-            save_model_settings(model_settings())
+            if connection := model_settings():
+                save_model_settings(connection)
+                print("Saved .env.")
         if step in ("all", "env"):
             sources = install_env()
             if step == "all":
@@ -43,7 +45,7 @@ def main() -> None:
         print(accent("✓ Setup complete."))
     except (EOFError, KeyboardInterrupt):
         sys.exit("Setup interrupted. Run the wizard again to resume.")
-    except (subprocess.CalledProcessError, OSError) as error:
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
         sys.exit(f"Setup failed: {error}. Fix the error and rerun the wizard.")
 
 

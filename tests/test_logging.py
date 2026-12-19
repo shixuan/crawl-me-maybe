@@ -57,6 +57,7 @@ def terminal(monkeypatch):
     monkeypatch.setattr(stream, "isatty", lambda: True)
     monkeypatch.setattr("crawlme.logging.config.sys", SimpleNamespace(stderr=stream))
     monkeypatch.delenv("NO_COLOR", raising=False)
+    monkeypatch.delenv("FORCE_COLOR", raising=False)
     monkeypatch.setenv("TERM", "xterm-256color")
     root = logging.getLogger()
     handlers, level = root.handlers[:], root.level
@@ -91,11 +92,20 @@ def test_color_stays_out_of_file(terminal, tmp_path):
     assert "ValueError: failed page" in written
 
 
+def test_pipe_color(terminal, monkeypatch):
+    monkeypatch.setattr(terminal, "isatty", lambda: False)
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    setup_logging(Settings(log_level="INFO", log_format="console"), force=True)
+    logging.getLogger("crawlme.analysis.analyzer").info("judged")
+    assert "\033[32mINFO" in terminal.getvalue()
+
+
 @pytest.mark.parametrize("mode", ["redirected", "no_color", "dumb", "json"])
 def test_plain_output(terminal, monkeypatch, mode):
     if mode == "redirected":
         monkeypatch.setattr(terminal, "isatty", lambda: False)
     elif mode == "no_color":
+        monkeypatch.setenv("FORCE_COLOR", "1")
         monkeypatch.setenv("NO_COLOR", "1")
     elif mode == "dumb":
         monkeypatch.setenv("TERM", "dumb")

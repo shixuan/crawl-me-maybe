@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import getpass
 import json
-import re
-import tempfile
-from pathlib import Path
+from urllib.parse import urlsplit
 from urllib.request import urlopen
 
-from . import ROOT
+from . import ROOT, settings
 from .ui import choose_one, option, section
 
 # These hosted providers accept one key and have a default API base in LiteLLM.
@@ -51,11 +49,11 @@ def select_model(provider: str, models: list[str]) -> str:
             name = input("Model ID: ").strip()
             if not name:
                 return ""
-            return provider + "/" + name.removeprefix(provider + "/")
+            return name
         if answer.isdecimal():
             index = int(answer) - 1
             if 0 <= index < len(visible):
-                return provider + "/" + visible[index]
+                return visible[index]
             print("Choose a listed number.")
             continue
         visible = [model for model in models if answer.casefold() in model.casefold()]
@@ -72,13 +70,13 @@ def model_settings() -> dict[str, str]:
     if not choice or choice == "3":
         return {}
 
-    url = model = ""
+    provider = url = model = ""
     if choice == "1":
         catalog = chat_models()
         if catalog:
             providers = list(catalog)
-            for i, provider in enumerate(providers, 1):
-                option(str(i), provider)
+            for i, label in enumerate(providers, 1):
+                option(str(i), label)
             option("0", "Custom endpoint or model ID")
             number = choose_one("Provider", [str(i) for i in range(len(providers) + 1)])
             if not number:
@@ -100,43 +98,61 @@ def model_settings() -> dict[str, str]:
         if not model:
             return {}
         key = getpass.getpass("Service API key (hidden, optional): ")
-    return {"LLM_BASE_URL": url, "LLM_MODEL": model, "LLM_API_KEY": key}
+    return {"provider": provider, "model": model, "base": url, "key": key}
 
 
-def save_model_settings(settings: dict[str, str]) -> None:
-    path = Path(".env")
-    if not settings:
-        return
-    template = path if path.exists() else ROOT / ".env.example"
-    text = template.read_text(encoding="utf-8") if template.exists() else ""
-    # Consume quoted multiline values as one assignment so their contents stay intact.
-    assignment = re.compile(
-        r"""^([ \t]*(?:export[ \t]+)?(?:'([^'\n]+)'|([\w.\-]+))[ \t]*=[ \t]*)"""
-        r"""('(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|[^\n]*)""",
-        re.MULTILINE,
-    )
-    values = {key: "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'" for key, value in settings.items()}
-    seen = set()
+def current() -> dict:
+    values = settings.read()
+    name = values.get("llm_model", "")
+    prefix, separator, short_name = name.partition("/")
+    provider = prefix if separator and prefix in KEY_PROVIDERS else ""
+    return {
+        "provider": provider,
+        "model": short_name if provider else name,
+        "id": name,
+        "base": values.get("llm_base_url", ""),
+        "has_key": bool(values.get("llm_api_key")),
+    }
 
-    def replace(match: re.Match[str]) -> str:
-        key = match[2] or match[3]
-        if key not in values:
-            return match[0]
-        seen.add(key)
-        return match[1] + values[key]
 
-    text = assignment.sub(replace, text)
-    for key, value in values.items():
-        if key not in seen:
-            if text and not text.endswith("\n"):
-                text += "\n"
-            text += f"{key}={value}\n"
-    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
-    temporary = Path(tmp.name)
+def _valid_base(base: str) -> bool:
     try:
-        with tmp:
-            tmp.write(text)
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-    print("Saved .env.")
+        url = urlsplit(base)
+        if url.port == 0:
+            return False
+    except ValueError:
+        return False
+    return (
+        url.scheme in {"http", "https"}
+        and bool(url.hostname)
+        and url.username is None
+        and not url.query
+        and not url.fragment
+        and not any(c.isspace() for c in base)
+    )
+
+
+def save_model_settings(data: dict) -> None:
+    settings.validate(data, {"provider", "model", "base", "key"})
+    if not {"model", "base"} <= data.keys():
+        raise ValueError("Missing model or endpoint.")
+    name, base = data["model"].strip(), data["base"].strip()
+    provider = data.get("provider", "")
+    if provider:
+        if provider not in KEY_PROVIDERS or not name:
+            raise ValueError("Select a provider and model.")
+        name = provider + "/" + name.removeprefix(provider + "/")
+    if base and not _valid_base(base):
+        raise ValueError("Use an HTTP(S) base URL without credentials, query or fragment.")
+    if name.endswith("/") or any(c.isspace() for c in name):
+        raise ValueError("Enter a model ID without spaces or a trailing slash.")
+    changes = {"LLM_MODEL": name, "LLM_BASE_URL": base}
+    with settings.lock:
+        if "key" in data:
+            changes["LLM_API_KEY"] = data["key"].strip()
+        else:
+            previous = current()
+            changed = base != previous["base"] or name.partition("/")[0] != previous["id"].partition("/")[0]
+            if previous["has_key"] and changed:
+                raise ValueError("The provider or endpoint changed. Enter a new API key or remove the saved key.")
+        settings.write(changes, skip_empty_new=True)

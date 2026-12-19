@@ -1,0 +1,123 @@
+/* Keep a fixed hit area as the handle slides out from the right edge. */
+#menu {
+  position: fixed;
+  right: 0;
+  bottom: calc(32px + env(safe-area-inset-bottom));
+  z-index: 10;
+  width: calc(44px + env(safe-area-inset-right));
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+#menu span {
+  display: grid;
+  place-items: center;
+  height: 52px;
+  margin-left: 10px;
+  padding-right: env(safe-area-inset-right);
+  background: var(--card);
+  border-radius: var(--round) 0 0 var(--round);
+  box-shadow: var(--shadow);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  #menu span { margin-left: 16px; }
+  #menu:hover span { margin-left: 0; color: var(--accent); box-shadow: var(--shadow-hover); }
+}
+
+#menu:focus-visible span { margin-left: 0; color: var(--accent); }
+
+.icon {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#drawer header .icon { display: block; width: 18px; height: 18px; margin: auto; }
+
+[data-page][hidden] { display: none; }
+.page { max-width: 1240px; margin: 0 auto; }
+.page h2 { margin: 0; font: 700 22px var(--rounded); }
+.page a:not(.action) { color: var(--accent-deep); }
+.page code { overflow-wrap: anywhere; }
+
+/* Keep the page width unchanged when the drawer locks scrolling. */
+html { scrollbar-gutter: stable; }
+html:has(#drawer[open]) { overflow: hidden; }
+
+#drawer {
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(320px, 88vw);
+  max-width: none;
+  height: 100%;
+  height: 100dvh;
+  max-height: none;
+  padding: max(24px, env(safe-area-inset-top)) 18px max(16px, env(safe-area-inset-bottom));
+  border-radius: var(--round) 0 0 var(--round);
+  font: 600 16px var(--rounded);
+  overscroll-behavior: contain;
+  flex-direction: column;
+}
+
+#drawer[open] { display: flex; }
+#drawer header { padding: 0 8px; margin-bottom: 26px; }
+.drawer-title { color: var(--accent); font-size: 21px; font-weight: 700; }
+#drawer nav { display: grid; gap: 5px; padding-bottom: 24px; }
+#drawer h2 {
+  margin: 14px 0 4px;
+  padding: 20px 14px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--muted);
+}
+#drawer a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 14px;
+  border-radius: var(--round-sm);
+  color: inherit;
+  text-decoration: none;
+}
+#drawer a:hover { background: var(--page); }
+#drawer a[aria-current] { background: var(--accent-wash); color: #006c5c; }
+#drawer footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+#version { font-size: 12px; color: var(--muted); padding: 0 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #menu span { transition: margin-left .16s ease, color .16s ease, box-shadow .16s ease; }
+
+  /* Keep the native dialog in the top layer until its exit transition finishes. */
+  #drawer, #drawer::backdrop {
+    transition: transform .2s ease, opacity .2s ease,
+                display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+  #drawer { transform: translateX(100%); }
+  #drawer[open] { transform: translateX(0); }
+  #drawer::backdrop { opacity: 0; }
+  #drawer[open]::backdrop { opacity: 1; }
+
+  @starting-style {
+    #drawer[open] { transform: translateX(100%); }
+    #drawer[open]::backdrop { opacity: 0; }
+  }
+}

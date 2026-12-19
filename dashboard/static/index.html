@@ -11,6 +11,10 @@
 <link rel="stylesheet" href="css/controls.css">
 <link rel="stylesheet" href="css/cards.css">
 <link rel="stylesheet" href="css/runs.css">
+<link rel="stylesheet" href="css/navigation.css">
+<link rel="stylesheet" href="css/setup.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/crawl.css">
 <link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
@@ -20,7 +24,81 @@
   <h1 class="wordmark">crawl me maybe</h1>
 </header>
 
-<main class="layout">
+<button id="menu" hidden type="button" aria-label="Open navigation" aria-controls="drawer"
+        aria-haspopup="dialog" aria-expanded="false">
+  <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span>
+</button>
+
+<dialog id="drawer" aria-label="Navigation">
+  <header>
+    <span class="drawer-title">crawl me maybe</span>
+    <form method="dialog">
+      <button class="action" aria-label="Close navigation">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+  </header>
+  <nav aria-label="Main">
+    <a href="#/dashboard">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="10" rx="2"/><rect x="14" y="3" width="7" height="6" rx="2"/><rect x="3" y="17" width="7" height="4" rx="2"/><rect x="14" y="13" width="7" height="8" rx="2"/></svg>
+      dashboard
+    </a>
+    <a href="#/new">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h9M12 7.5v9"/></svg>
+      new crawl
+    </a>
+    <a href="#/jobs">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 4-4M3 13l2 2 4-4M4 20h4M12 6h9M12 13h9M12 20h9"/></svg>
+      jobs
+    </a>
+    <h2>settings</h2>
+    <a href="#/settings/model">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+      model
+    </a>
+    <a href="#/settings/sessions">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="M11.5 11.5L20 3l2 2-2 2 1 1-3 3-2-2"/></svg>
+      sessions
+    </a>
+    <a href="#/settings/env">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 18v3M7 9l2 2-2 2M12 13h4"/></svg>
+      env
+    </a>
+    <a href="#/settings/advanced">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+      advanced
+    </a>
+  </nav>
+  <footer>
+    <a href="https://github.com/shixuan/crawl-me-maybe#readme" target="_blank" rel="noopener">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 6 4 2 5v14q6-1.5 10 1 4-2.5 10-1V5q-6-1.5-10 1v14"/></svg>
+      docs
+    </a>
+    <span id="version" title="Installed Crawl Me Maybe version"></span>
+  </footer>
+</dialog>
+
+<main>
+  <section id="setup" class="installer" hidden>
+    <div class="card">
+      <h2>Install crawl me maybe?</h2>
+      <p>This installs the core package for crawling web pages in the project’s <code>.venv</code>.
+        You can add optional sources later with the setup wizard.</p>
+      <p id="runtime"></p>
+      <footer>
+        <span id="status" role="status">Checking setup…</span>
+        <button class="action" hidden>install</button>
+      </footer>
+    </div>
+  </section>
+
+<div class="layout" data-page="dashboard" hidden>
+
+  <section id="no-runs" class="empty" hidden>
+    <h2>No runs yet</h2>
+    <p>Why not create a new task?</p>
+    <a class="action" href="#/new">new crawl</a>
+  </section>
 
   <aside class="rail">
     <div class="card current-run">
@@ -101,6 +179,185 @@
     <p id="empty" class="empty" hidden>nothing here. pick another run, or loosen the filters.</p>
   </section>
 
+</div>
+
+<form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
+  <h2>new crawl</h2>
+  <fieldset disabled>
+    <div class="preset-row">
+      <label>Preset<select name="preset"></select></label>
+      <button type="button" class="text-button" id="delete-preset" hidden>Delete preset</button>
+    </div>
+    <details id="from-run">
+      <summary>Save a preset from a previous run</summary>
+      <label>Run<select id="preset-task"></select></label>
+      <div class="preset-row">
+        <label>Preset name<input id="task-preset-name" placeholder="weekend"></label>
+        <button type="button" class="text-button" id="save-task-preset">Save and load</button>
+      </div>
+      <p class="hint">Loads the saved settings into this form without starting a crawl.</p>
+    </details>
+    <p id="preset-status" aria-live="polite"></p>
+    <label>Goal
+      <textarea name="prompt" required rows="3" placeholder="What would you like to find?"></textarea>
+    </label>
+    <div class="seed-input">
+      <label for="seed-urls">Seed URLs</label>
+      <input type="file" id="seed-file" accept=".json,application/json" hidden>
+      <button type="button" class="text-button" id="choose-seeds">Choose JSON file</button>
+    </div>
+    <textarea id="seed-urls" name="seeds" rows="3" placeholder="One URL per line, or enable seed expansion below"></textarea>
+    <p id="seed-name" class="hint" hidden></p>
+    <label class="check"><input name="expand-seeds" type="checkbox"> Expand seeds</label>
+    <div id="search-platforms" hidden>
+      <h3>Search platforms</h3>
+      <div class="check-row"></div>
+      <p class="hint">Leave unchecked to use the default sources. Expansion requires a configured <a href="#/settings/model">model</a>.</p>
+    </div>
+    <h3>Sessions</h3>
+    <label class="check" hidden><input id="preset-sessions" type="checkbox"> <span></span></label>
+    <div class="check-row" id="crawl-sessions"></div>
+    <p class="hint">Leave all unchecked for automatic lookup. Select files to override or <a href="#/settings/sessions">create a session</a>.</p>
+    <details>
+      <summary>Budgets and limits</summary>
+      <label class="check"><input name="draining" type="checkbox"> Drain the frontier without a page limit</label>
+      <div class="settings-grid" id="crawl-limits"></div>
+      <p class="hint">Blank limits use the values shown. Set pages per domain to 0 for no per-domain limit.</p>
+    </details>
+    <details>
+      <summary>Sources and analysis</summary>
+      <div class="settings-grid">
+        <label>Allowed domains<input name="allowed-domains" placeholder="example.com, example.org"></label>
+        <label>Published since<input name="since" placeholder="1 week or 2026-08-01"></label>
+        <label>Fetcher<select name="fetcher"></select></label>
+        <label>Analysis<select name="analysis"></select></label>
+        <label>Dedup<select name="dedup"></select></label>
+        <label>Log level<select name="log-level"></select></label>
+        <label>Characters per page<input name="analyzer-max-chars" type="number" min="1"></label>
+      </div>
+      <label class="check"><input name="recall" type="checkbox"> Keep rejected candidates at the back of the queue</label>
+      <label class="check"><input name="ignore-robots" type="checkbox"> Ignore robots.txt</label>
+    </details>
+    <label>Save as a new preset <input name="save-preset" placeholder="Optional name"></label>
+    <p class="hint">Saved when the crawl starts. Existing presets stay unchanged.</p>
+  </fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>start crawl</button>
+  </footer>
+</form>
+
+<section class="page" data-page="jobs" id="jobs" hidden>
+  <div class="card">
+    <h2>jobs</h2>
+    <p id="job-goal"></p>
+    <dl id="job-stats" hidden>
+      <div><dt>Task ID</dt><dd id="job-task"></dd></div>
+      <div><dt>Elapsed</dt><dd id="job-time"></dd></div>
+      <div><dt>Pages fetched</dt><dd id="job-pages"></dd></div>
+      <div><dt>Tokens</dt><dd id="job-tokens"></dd></div>
+    </dl>
+    <p role="status">Loading…</p>
+    <div class="job-actions">
+      <button type="button" class="action" id="stop-job" hidden>stop crawl</button>
+      <a class="action" id="job-results" hidden>view results</a>
+      <a href="#/new">new crawl</a>
+    </div>
+    <details id="resume-panel" class="settings" hidden>
+      <summary>Resume a crawl</summary>
+      <form id="resume-form">
+        <fieldset disabled>
+          <label>Run<select name="task" id="resume-task"></select></label>
+          <label>Log level<select name="log-level" id="resume-level"></select></label>
+          <fieldset id="resume-logins">
+            <legend>Sessions</legend>
+            <div id="original-sessions" class="hint"></div>
+            <label class="check"><input type="checkbox" id="replace-sessions"> Use different sessions</label>
+            <div id="resume-sessions" class="check-row" hidden></div>
+            <p id="resume-help" class="hint" hidden>
+              <span></span> <a href="#/settings/sessions">Create a session</a>
+            </p>
+          </fieldset>
+        </fieldset>
+        <footer>
+          <span role="status"></span>
+          <button type="submit" class="action" disabled>resume</button>
+        </footer>
+      </form>
+    </details>
+  </div>
+</section>
+<form class="card page settings" data-page="settings/model" id="model-settings" method="post" hidden>
+  <h2>model</h2>
+  <p>Choose a provider and model, or enter a custom LiteLLM model ID.</p>
+  <fieldset disabled>
+    <div class="settings-grid">
+      <label>Provider<select name="provider"><option value="">Custom</option></select></label>
+      <label>Model<input name="model" placeholder="openai/gpt-4o-mini" autocomplete="off"></label>
+    </div>
+    <label>API base URL (optional)<input name="base" type="url" placeholder="Provider default"></label>
+    <label>API key<input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+    <label class="check" hidden><input name="remove" type="checkbox"> Remove saved key</label>
+    <p class="hint">Leave the key blank to keep it. Without a key or base URL, model stages are disabled.</p>
+  </fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
+<form class="card page settings" data-page="settings/sessions" id="session-settings" method="post" hidden>
+  <h2>sessions</h2>
+  <p>Log in directly in your browser. Keep the tab open, then return here to save the session.</p>
+  <fieldset disabled>
+    <label>Platform<select name="source"></select></label>
+    <p id="session-info"></p>
+    <label class="check" hidden><input type="checkbox" name="replace"> Replace the existing file when I save</label>
+    <div id="cdp-options" hidden>
+      <p>Use this only if you already started Chrome or Edge with remote debugging enabled.</p>
+      <label>Local debugging port<input name="port" type="number" min="1" max="65535" value="9222" required disabled></label>
+      <p class="hint">Sign in there, then choose connect. Only this platform’s data is saved.
+        Close the debugging browser when you’re done.</p>
+      <button type="button" class="text-button" id="use-new">Use a new window instead</button>
+    </div>
+  </fieldset>
+  <p class="hint">Keep session files private. A saved file does not guarantee an active login.</p>
+  <p id="browser-deps" hidden>Choose this platform in <a href="#/settings/env">env</a> and install browser support.</p>
+  <details id="login-help" hidden>
+    <summary class="text-button">Having trouble logging in?</summary>
+    <p>Try your installed Chrome or Edge. The dashboard opens a temporary profile, connects automatically
+      and closes the window when you save or cancel.</p>
+    <p id="cancel-hint" hidden>Cancel the current login first. Your saved file will stay unchanged.</p>
+    <div id="login-options">
+      <button type="button" class="action" id="launch-desktop">open Chrome or Edge</button>
+      <button type="button" class="text-button" id="use-cdp">Connect to an existing debugging window</button>
+    </div>
+  </details>
+  <footer>
+    <span role="status">Loading…</span>
+    <button class="action" type="button" id="cancel-login" hidden>cancel</button>
+    <button class="action" type="submit" disabled>open browser</button>
+  </footer>
+</form>
+<form class="page settings installer" data-page="settings/env" id="env-settings" method="post" hidden>
+  <div class="card">
+    <h2>env</h2>
+    <p>Web pages are included. Install extra sources in the project’s <code>.venv</code>. Shared dependencies are installed once.</p>
+    <fieldset disabled></fieldset>
+    <footer>
+      <span role="status">Loading…</span>
+      <button type="submit" class="action" disabled>install</button>
+    </footer>
+  </div>
+</form>
+<form class="card page settings" data-page="settings/advanced" id="advanced-settings" method="post" hidden>
+  <h2>advanced</h2>
+  <p>Change project defaults in <code>.env</code>. Shell variables and command-line flags take precedence.</p>
+  <fieldset disabled></fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
 </main>
 
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>
@@ -113,6 +370,7 @@
   <button id="clear-baseline" class="action" type="button" hidden>clear comparison</button>
 </dialog>
 
+<script type="module" src="js/masthead.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
