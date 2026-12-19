@@ -120,9 +120,6 @@ def main() -> None:
         help=f"Comma-separated platforms to search without seeds ({', '.join(sorted(FEED_NAMES))}). "
         "Enables seed expansion; supplied seeds take precedence",
     )
-    run_p.add_argument(
-        "--enhance-seeds", dest="expand_seeds", action="store_true", default=None, help=argparse.SUPPRESS
-    )
     run_p.add_argument("--ignore-robots", action=argparse.BooleanOptionalAction, help="Bypass robots.txt checks")
     run_p.add_argument(
         "--domain-budget",

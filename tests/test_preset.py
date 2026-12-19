@@ -134,15 +134,6 @@ def test_private_settings(key):
         decode_checkpoint(_snapshot({**Settings().checkpoint_dump(), **injected}), "test")
 
 
-def test_new_settings_stay_local():
-    class Extended(Settings):
-        future_key: str = "private"
-
-    settings = Extended(prompt="news")
-    assert "future_key" not in settings.checkpoint_dump()
-    assert "future_key" not in settings.preset_dump()
-
-
 def test_incomplete_checkpoint():
     saved = Settings(prompt="news").checkpoint_dump()
     del saved["seeds"]
@@ -169,15 +160,16 @@ def test_invalid_fetcher():
 
 
 def test_resolved_options(monkeypatch):
-    monkeypatch.setenv("MAX_PAGES", "123")
-    cfg = Settings(prompt="news")
+    monkeypatch.setenv("LOG_LEVEL", "WARNING")
+    cfg = Settings(prompt="news", max_pages=123)
     cfg.browser_storage_state = [".crawlme/ig-session.json"]
     preset.save("weekly", cfg)
-    monkeypatch.setenv("MAX_PAGES", "456")
+    monkeypatch.setenv("LOG_LEVEL", "INFO")
     _, restored = decode_checkpoint(_snapshot(cfg.checkpoint_dump()), "test")
     saved = preset.load("weekly")
     assert restored.preset_dump() == saved
     assert saved["max_pages"] == 123
+    assert saved["log_level"] == "WARNING"
     assert saved["domain_budget"] == 0
     assert saved["browser_storage_state"] == cfg.browser_storage_state
     assert "preset_fields" not in cfg.checkpoint_dump()

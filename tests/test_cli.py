@@ -72,15 +72,15 @@ def _capturing_factory(captured: dict):
     return _capture
 
 
-@pytest.mark.parametrize("flag", ["--expand-seeds", "--enhance-seeds"])
-def test_seed_expansion_flag(flag):
+@pytest.mark.parametrize(("flag", "enabled"), [("--expand-seeds", True), ("--no-expand-seeds", False)])
+def test_seed_expansion_flag(flag, enabled):
     captured: dict = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", flag]),
         patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
-    assert captured["cfg"].expand_seeds is True
+    assert captured["cfg"].expand_seeds is enabled
 
 
 def test_flags_win(tmp_path):
