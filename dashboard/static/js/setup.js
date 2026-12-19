@@ -1,4 +1,4 @@
-import { installLog } from "./install-log.js";
+import { bindLog } from "./log.js";
 import { fetchSetup, startInstall } from "./api.js";
 
 const setup = document.querySelector("#setup");
@@ -6,7 +6,7 @@ const heading = setup.querySelector("h2");
 const button = setup.querySelector("button");
 const runtime = setup.querySelector("#runtime");
 const status = setup.querySelector("#status");
-const showLog = installLog(setup);
+const showLog = bindLog(setup);
 
 function render({ state, python, lines, error }) {
   setup.hidden = false;

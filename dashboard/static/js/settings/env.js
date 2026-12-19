@@ -1,11 +1,11 @@
-import { installLog } from "../install-log.js";
+import { bindLog } from "../log.js";
 import { readSettings, writeSettings } from "../api.js";
-import { bindForm } from "./form.js";
+import { bindForm } from "../form.js";
 
 export function initEnv() {
-  return bindForm("env", async (form, fields, message) => {
+  return bindForm("#env-settings", async (form, fields, message) => {
     const [{ data, token }, current] = await Promise.all([readSettings("sources"), readSettings("env")]);
-    const showLog = installLog(form);
+    const showLog = bindLog(form);
     fields.replaceChildren();
     for (const [name, source] of Object.entries(data)) {
       const label = document.createElement("label");

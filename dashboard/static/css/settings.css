@@ -17,7 +17,7 @@
 .settings .check { display: flex; gap: 10px; align-items: center; }
 .settings .check[hidden] { display: none; }
 .settings input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
-.settings input:not([type="checkbox"]), .settings .select {
+.settings input:not([type="checkbox"]), .settings textarea, .settings .select {
   box-shadow: none;
   width: 100%;
   min-width: 0;
@@ -29,8 +29,8 @@
   color: var(--ink);
   background-color: var(--page);
 }
-.settings input:not([type="checkbox"], .select), .settings .no-options { padding-right: 12px; }
-.settings :is(input, .select):focus-visible { outline: 2px solid var(--accent); }
+.settings input:not([type="checkbox"], .select), .settings .no-options, .settings textarea { padding-right: 12px; }
+.settings :is(input, textarea, .select):focus-visible { outline: 2px solid var(--accent); }
 .settings .hint, .settings small { color: var(--muted); font-size: 13px; }
 .settings small { display: block; margin-top: 4px; }
 .settings footer { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
@@ -38,12 +38,12 @@
 .settings [role="status"].error { color: #ad3344; }
 
 @media (max-width: 480px) {
-  #session-settings footer { flex-wrap: wrap; justify-content: flex-end; padding-right: 24px; }
+  #new-crawl footer, #session-settings footer { flex-wrap: wrap; justify-content: flex-end; padding-right: 24px; }
   #session-settings [role="status"] { flex-basis: 100%; }
   #session-settings [role="status"]:empty { display: none; }
 }
 
-.login-link {
+.text-button {
   padding: 0;
   border: 0;
   background: transparent;
@@ -51,6 +51,6 @@
   font: 600 14px var(--rounded);
   cursor: pointer;
 }
-.login-link:hover { text-decoration: underline; }
+.text-button:hover { text-decoration: underline; }
 #login-help, #cdp-options { margin-top: 16px; }
 #login-options:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }

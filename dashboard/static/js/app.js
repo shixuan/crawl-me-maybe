@@ -1,3 +1,5 @@
+import { initCrawl } from "./crawl.js";
+import { initJobs } from "./jobs.js";
 import { initDashboard } from "./dashboard.js";
 import { bindNavigation } from "./navigation.js";
 import { ensureSetup } from "./setup.js";
@@ -10,6 +12,8 @@ if (await ensureSetup()) {
   document.querySelector("#menu").hidden = false;
   bindNavigation({
     dashboard: initDashboard,
+    new: initCrawl,
+    jobs: initJobs,
     "settings/model": initModel,
     "settings/env": initEnv,
     "settings/sessions": initSessions,

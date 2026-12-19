@@ -49,10 +49,26 @@ export function readSettings(section) {
   return api("/api/settings/" + section);
 }
 
-export function writeSettings(section, token, data) {
-  return api("/api/settings/" + section, undefined, {
+function post(path, token, data) {
+  return api(path, undefined, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Setup-Token": token },
     body: JSON.stringify(data),
   });
+}
+
+export function writeSettings(section, token, data) {
+  return post("/api/settings/" + section, token, data);
+}
+
+export function crawlOptions() {
+  return api("/api/crawl-options");
+}
+
+export function startCrawl(token, data) {
+  return post("/api/jobs", token, data);
+}
+
+export function fetchJob() {
+  return api("/api/jobs");
 }

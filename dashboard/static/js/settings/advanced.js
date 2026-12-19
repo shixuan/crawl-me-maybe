@@ -1,6 +1,6 @@
 import { bindSelect } from "../select.js";
 import { readSettings, writeSettings } from "../api.js";
-import { bindForm } from "./form.js";
+import { bindForm } from "../form.js";
 
 function settingField(field) {
   const label = document.createElement("label");
@@ -22,7 +22,7 @@ function settingField(field) {
 }
 
 export function initAdvanced() {
-  return bindForm("advanced", async (form, fields, message) => {
+  return bindForm("#advanced-settings", async (form, fields, message) => {
     const { data, token } = await readSettings("advanced");
     for (const [title, group] of Object.entries(data)) {
       const section = document.createElement("fieldset");

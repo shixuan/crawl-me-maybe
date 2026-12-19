@@ -1,9 +1,9 @@
 import { bindSelect } from "../select.js";
 import { readSettings, writeSettings } from "../api.js";
-import { bindForm } from "./form.js";
+import { bindForm } from "../form.js";
 
 export function initModel() {
-  return bindForm("model", async (form, fields, message) => {
+  return bindForm("#model-settings", async (form, fields, message) => {
     const { data, token } = await readSettings("model");
     const { provider, model, base, key, remove } = form.elements;
     const { data: catalog } = await readSettings("catalog").catch(() => ({ data: {} }));

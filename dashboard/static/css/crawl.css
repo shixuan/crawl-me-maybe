@@ -1,0 +1,12 @@
+#new-crawl textarea { line-height: 1.5; resize: vertical; }
+#new-crawl h3, #new-crawl summary { font: 700 16px var(--rounded); }
+#new-crawl h3 { margin: 20px 0 0; }
+#new-crawl details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+#new-crawl summary { cursor: pointer; }
+.check-row { display: flex; flex-wrap: wrap; gap: 0 22px; }
+#jobs { max-width: 760px; overflow-wrap: anywhere; }
+#job-goal { white-space: pre-wrap; }
+#jobs .log-output:has(pre:not([hidden])) { height: clamp(220px, 52svh, 640px); }
+
+.seed-input { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+#seed-name { overflow-wrap: anywhere; }

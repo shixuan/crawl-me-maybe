@@ -45,6 +45,7 @@ export function bindNavigation(initializers) {
       else link.removeAttribute("aria-current");
     }
     if (!positions.has(next)) initializers[next]?.();
+    else page.dispatchEvent(new Event("revisit"));
     current = next;
     window.scrollTo(0, positions.get(next) ?? 0);
   }

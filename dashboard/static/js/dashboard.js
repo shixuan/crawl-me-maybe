@@ -6,21 +6,7 @@ import { createComparison } from "./comparison.js";
 import { resultState, buildResults } from "./results.js";
 
 export async function initDashboard() {
-  let runs;
-  try {
-    runs = await fetchRuns();
-  } catch (error) {
-    showMessage(`could not load runs: ${error.message}`);
-    return;
-  }
-
-  if (!runs.length) {
-    document.querySelector(".rail").hidden = true;
-    document.querySelector(".results").hidden = true;
-    document.querySelector("#no-runs").hidden = false;
-    return;
-  }
-
+  let runs = [];
   let current = null;
   let request = null;
   let state = null;
@@ -69,6 +55,32 @@ export async function initDashboard() {
 
   bindRuns(refreshRuns);
   bindFilters(update);
-  const first = runs.find(r => r.analyses > 0) || runs[0];
-  await loadRun(first.run);
+  async function refresh() {
+    let latest;
+    try {
+      latest = await fetchRuns();
+    } catch (error) {
+      showMessage(`could not load runs: ${error.message}`);
+      return;
+    }
+    const previous = runs.find(run => run.run === current);
+    const selected = latest.find(run => run.run === current);
+    const newestChanged = latest[0]?.run !== runs[0]?.run;
+    runs = latest;
+    document.querySelector(".rail").hidden = !runs.length;
+    document.querySelector(".results").hidden = !runs.length;
+    document.querySelector("#no-runs").hidden = !!runs.length;
+    if (!runs.length) return;
+    if (!selected || newestChanged) {
+      const first = previous ? runs[0] : runs.find(run => run.analyses > 0) || runs[0];
+      await loadRun(first.run);
+    } else if (previous?.ended !== selected.ended || previous?.analyses !== selected.analyses) {
+      await loadRun(current);
+    } else {
+      refreshRuns();
+    }
+  }
+
+  document.addEventListener("crawl-finished", refresh);
+  await refresh();
 }

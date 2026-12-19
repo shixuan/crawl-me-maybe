@@ -1,12 +1,12 @@
 // Keep the same log when a form retries loading after a lost connection.
-export function installLog(container) {
-  let log = container.querySelector(".setup-output pre");
+export function bindLog(container, label = "Installation log") {
+  let log = container.querySelector(".log-output pre");
   if (!log) {
     const output = document.createElement("div");
-    output.className = "setup-output";
+    output.className = "log-output";
     log = document.createElement("pre");
     log.className = "card";
-    log.setAttribute("aria-label", "Installation log");
+    log.setAttribute("aria-label", label);
     log.tabIndex = 0;
     log.hidden = true;
     output.append(log);

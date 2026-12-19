@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/navigation.css">
 <link rel="stylesheet" href="css/setup.css">
 <link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/crawl.css">
 <link rel="stylesheet" href="css/mobile.css">
 </head>
 <body>
@@ -180,14 +181,62 @@
 
 </div>
 
-<section class="card page" data-page="new" hidden>
+<form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
   <h2>new crawl</h2>
-  <p>Starting a crawl from the dashboard is coming soon. For now, run a crawl from your terminal.</p>
-  <code>crawl run --help</code>
-</section>
-<section class="card page" data-page="jobs" hidden>
-  <h2>jobs</h2>
-  <p>Live job controls are coming soon. You can already review saved runs on the <a href="#/dashboard">dashboard</a>.</p>
+  <fieldset disabled>
+    <label>Goal
+      <textarea name="prompt" required rows="3" placeholder="What would you like to find?"></textarea>
+    </label>
+    <div class="seed-input">
+      <label for="seed-urls">Seed URLs</label>
+      <input type="file" id="seed-file" accept=".json,application/json" hidden>
+      <button type="button" class="text-button" id="choose-seeds">Choose JSON file</button>
+    </div>
+    <textarea id="seed-urls" name="seeds" rows="3" placeholder="One URL per line, or enable seed expansion below"></textarea>
+    <p id="seed-name" class="hint" hidden></p>
+    <label class="check"><input name="expand-seeds" type="checkbox"> Expand seeds</label>
+    <div id="search-platforms" hidden>
+      <h3>Search platforms</h3>
+      <div class="check-row"></div>
+      <p class="hint">Leave unchecked to use the default sources. Expansion requires a configured <a href="#/settings/model">model</a>.</p>
+    </div>
+    <h3>Sessions</h3>
+    <div class="check-row" id="crawl-sessions"></div>
+    <p class="hint">Select saved logins for this crawl or <a href="#/settings/sessions">create a session</a>.</p>
+    <details>
+      <summary>Budgets and limits</summary>
+      <label class="check"><input name="draining" type="checkbox"> Drain the frontier without a page limit</label>
+      <div class="settings-grid" id="crawl-limits"></div>
+      <p class="hint">Leave limits blank to use defaults. Set pages per domain to 0 for no per-domain limit.</p>
+    </details>
+    <details>
+      <summary>Sources and analysis</summary>
+      <div class="settings-grid">
+        <label>Allowed domains<input name="allowed-domains" placeholder="example.com, example.org"></label>
+        <label>Published since<input name="since" placeholder="1 week or 2026-08-01"></label>
+        <label>Fetcher<select name="fetcher"></select></label>
+        <label>Analysis<select name="analysis"></select></label>
+        <label>Dedup<select name="dedup"></select></label>
+        <label>Log level<select name="log-level"></select></label>
+        <label>Characters per page<input name="analyzer-max-chars" type="number" min="1"></label>
+      </div>
+      <label class="check"><input name="recall" type="checkbox"> Keep rejected candidates at the back of the queue</label>
+      <label class="check"><input name="ignore-robots" type="checkbox"> Ignore robots.txt</label>
+    </details>
+  </fieldset>
+  <footer>
+    <span role="status">Loading…</span>
+    <button type="submit" class="action" disabled>start crawl</button>
+  </footer>
+</form>
+
+<section class="page" data-page="jobs" id="jobs" hidden>
+  <div class="card">
+    <h2>jobs</h2>
+    <p id="job-goal"></p>
+    <p role="status">Loading…</p>
+    <a href="#/new">new crawl</a> · <a href="#/dashboard">dashboard</a>
+  </div>
 </section>
 <form class="card page settings" data-page="settings/model" id="model-settings" method="post" hidden>
   <h2>model</h2>
@@ -219,19 +268,19 @@
       <label>Local debugging port<input name="port" type="number" min="1" max="65535" value="9222" required disabled></label>
       <p class="hint">Sign in there, then choose connect. Only this platform’s data is saved.
         Close the debugging browser when you’re done.</p>
-      <button type="button" class="login-link" id="use-new">Use a new window instead</button>
+      <button type="button" class="text-button" id="use-new">Use a new window instead</button>
     </div>
   </fieldset>
   <p class="hint">Keep session files private. A saved file does not guarantee an active login.</p>
   <p id="browser-deps" hidden>Choose this platform in <a href="#/settings/env">env</a> and install browser support.</p>
   <details id="login-help" hidden>
-    <summary class="login-link">Having trouble logging in?</summary>
+    <summary class="text-button">Having trouble logging in?</summary>
     <p>Try your installed Chrome or Edge. The dashboard opens a temporary profile, connects automatically
       and closes the window when you save or cancel.</p>
     <p id="cancel-hint" hidden>Cancel the current login first. Your saved file will stay unchanged.</p>
     <div id="login-options">
       <button type="button" class="action" id="launch-desktop">open Chrome or Edge</button>
-      <button type="button" class="login-link" id="use-cdp">Connect to an existing debugging window</button>
+      <button type="button" class="text-button" id="use-cdp">Connect to an existing debugging window</button>
     </div>
   </details>
   <footer>

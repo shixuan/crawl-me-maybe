@@ -1,0 +1,145 @@
+"""Translate the local crawl form into arguments for the installed CLI."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from crawlme.config import Settings
+from crawlme.logging.config import LOG_LEVELS
+from crawlme.platforms import FEEDS, SOURCES
+from scripts.wizard import ROOT
+from scripts.wizard.session import session_options
+
+# Only these inputs can cross the process boundary. The server owns all paths.
+_LIMITS = {
+    "page-budget": ("Pages", "max_pages"),
+    "token-budget": ("Tokens", "max_tokens"),
+    "time-budget": ("Seconds", "max_duration_sec"),
+    "max-relevant": ("Relevant pages", "max_relevant"),
+    "depth-limit": ("Link depth", "depth_limit"),
+    "domain-budget": ("Pages per domain", "domain_budget"),
+}
+_SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots", "recall": "recall"}
+_CHOICES = {
+    "fetcher": ("http", "browser"),
+    "analysis": ("on", "off"),
+    "dedup": ("on", "off"),
+    "log-level": LOG_LEVELS,
+}
+_FIELDS = {
+    "draining",
+    "seed-file",
+    "prompt",
+    "seeds",
+    "platform",
+    "session",
+    "since",
+    "allowed-domains",
+    "analyzer-max-chars",
+}
+_ALLOWED = _FIELDS.union(_LIMITS, _CHOICES, _SWITCHES)
+
+
+def options() -> dict:
+    settings = Settings(_env_file=ROOT / ".env")
+    return {
+        "platforms": {name: SOURCES[name]["label"] for name in FEEDS},
+        "sessions": session_options(),
+        "limits": {
+            flag: {"label": label, "default": getattr(settings, field)} for flag, (label, field) in _LIMITS.items()
+        },
+        "choices": _CHOICES,
+        "switches": {flag: getattr(settings, field) for flag, field in _SWITCHES.items()},
+        "analyzer_chars": settings.analyzer_max_chars,
+    }
+
+
+def _names(value: object, allowed: dict) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) or item not in allowed for item in value):
+        raise ValueError("Choose a listed platform or saved session.")
+    return list(dict.fromkeys(value))
+
+
+def _seed_args(data: dict, seed_path: Path | None) -> list[str]:
+    args: list[str] = []
+    seeds = [part.strip() for part in data.get("seeds", "").replace(",", "\n").splitlines() if part.strip()]
+    if "seed-file" in data:
+        if seeds or seed_path is None:
+            raise ValueError("Choose either a JSON file or manual seed URLs.")
+        content = data["seed-file"]
+        seeds = content.get("seeds") if isinstance(content, dict) else content
+        domains = content.get("allowed_domains", []) if isinstance(content, dict) else []
+        if not isinstance(seeds, list) or not seeds or not all(isinstance(url, str) for url in seeds):
+            raise ValueError("Choose a JSON array of URLs or an object with a non-empty seeds array.")
+        if not isinstance(domains, list) or not all(isinstance(domain, str) for domain in domains):
+            raise ValueError("allowed_domains must be an array of domain names.")
+    for seed in seeds:
+        url = urlsplit(seed)
+        if (
+            not seed.lower().startswith(("http://", "https://"))
+            or any(char.isspace() for char in seed)
+            or not url.hostname
+            or url.username is not None
+        ):
+            raise ValueError("Enter HTTP or HTTPS seed URLs without credentials.")
+    platforms = _names(data.get("platform", []), FEEDS)
+    if seeds and platforms:
+        raise ValueError("Search platforms are inferred from your seeds.")
+    if seed_path is not None and "seed-file" in data:
+        seed_path.write_text(json.dumps(data["seed-file"]), encoding="utf-8")
+        args.append(f"--seeds={seed_path}")
+    elif seeds:
+        args.append("--seeds=" + ",".join(seeds))
+    if platforms:
+        args.append("--platform=" + ",".join(platforms))
+    if not seeds and not platforms and data.get("expand-seeds") != "on":
+        raise ValueError("Enter seed URLs, choose a JSON file or enable seed expansion.")
+
+    return args
+
+
+def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[str]:
+    if not data.keys() <= _ALLOWED:
+        raise ValueError("Unknown crawl option.")
+    for key, value in data.items():
+        if key not in {"session", "platform", "seed-file"} and (not isinstance(value, str) or "\0" in value):
+            raise ValueError("Invalid crawl option.")
+    prompt = data.get("prompt", "").strip()
+    if not prompt:
+        raise ValueError("Enter a crawl goal.")
+    args = ["run", f"--result-dir={results.absolute()}"]
+    args.extend(_seed_args(data, seed_path))
+    sessions = session_options()
+    for name in _names(data.get("session", []), sessions):
+        if not sessions[name]["exists"]:
+            raise ValueError("The selected session is missing. Create it on the sessions page.")
+        args.append("--session=" + sessions[name]["path"])
+    if "draining" in data:
+        if data["draining"] != "on":
+            raise ValueError("Invalid draining switch.")
+        args.append("--draining")
+    for flag in _SWITCHES:
+        if flag not in data:
+            continue
+        value = data[flag]
+        if value not in ("on", "off"):
+            raise ValueError(f"Invalid {flag} switch.")
+        if flag == "expand-seeds" and data.get("platform"):
+            if value == "off":
+                raise ValueError("Platform search requires seed expansion.")
+            continue
+        args.append(f"--{flag}" if value == "on" else f"--no-{flag}")
+    for flag in (*_LIMITS, "analyzer-max-chars", *_CHOICES, "since", "allowed-domains"):
+        value = data.get(flag, "").strip()
+        if not value:
+            continue
+        if flag in _LIMITS or flag == "analyzer-max-chars":
+            if not value.isascii() or not value.isdecimal():
+                raise ValueError(f"Enter a non-negative integer for {flag}.")
+        if flag in _CHOICES and value not in _CHOICES[flag]:
+            raise ValueError(f"Invalid {flag} option.")
+        args.append(f"--{flag}={value}")
+    # The prompt is positional even when the text starts with a dash.
+    return [*args, "--", prompt]

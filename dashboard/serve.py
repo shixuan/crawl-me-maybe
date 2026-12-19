@@ -21,6 +21,7 @@ if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from dashboard import bootstrap
+from dashboard.jobs import BusyError, Jobs
 
 STATIC = Path(__file__).parent / "static"
 
@@ -99,6 +100,7 @@ class Handler(LocalHandler):
 
     results_dir = Path("results")
     installer = bootstrap.Installer()
+    jobs = Jobs()
 
     def _settings(self, path: str, data: dict | None = None) -> None:
         from dashboard.sessions import sessions
@@ -145,7 +147,7 @@ class Handler(LocalHandler):
             self._json({"error": str(error)}, 400)
 
     def do_POST(self) -> None:
-        if not self.path.startswith("/api/settings/"):
+        if self.path != "/api/jobs" and not self.path.startswith("/api/settings/"):
             self._json({"error": "no such endpoint"}, 404)
             return
         if not self._authorized():
@@ -155,13 +157,26 @@ class Handler(LocalHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 32768:
+            limit = 32768 + (1024 * 1024 if self.path == "/api/jobs" else 0)
+            if not 0 < size <= limit:
                 raise ValueError
             data = json.loads(self.rfile.read(size))
             if not isinstance(data, dict):
                 raise ValueError
         except ValueError:
-            self._json({"error": "Invalid settings request."}, 400)
+            self._json({"error": "Invalid JSON request."}, 400)
+            return
+        if self.path == "/api/jobs":
+            try:
+                self.jobs.start(data, self.results_dir)
+            except BusyError as error:
+                self._json({"error": str(error)}, 409)
+            except ValueError as error:
+                self._json({"error": str(error)}, 400)
+            except OSError:
+                self._json({"error": "Could not start the crawl process."}, 500)
+            else:
+                self._json(self.jobs.status(), 202)
             return
         self._settings(self.path.removeprefix("/api/settings/"), data)
 
@@ -169,6 +184,14 @@ class Handler(LocalHandler):
         path = urlparse(self.path).path
         if path == "/api/setup":
             self._json({"state": "ready"})
+            return
+        if path == "/api/jobs":
+            self._json(self.jobs.status())
+            return
+        if path == "/api/crawl-options":
+            from dashboard.crawls import options
+
+            self._json({"data": options(), "token": self.token})
             return
         if path.startswith("/api/settings/"):
             self._settings(path.removeprefix("/api/settings/"))
