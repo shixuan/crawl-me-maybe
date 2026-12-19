@@ -67,10 +67,14 @@ def test_preset_commands(tmp_path, monkeypatch, capsys):
     assert data["max_pages"] == 0
     assert not data["analysis_enabled"]
     assert data["browser_storage_state"] == ["ig-session.json"]
-    assert data["llm_analyze_reasoning_effort"] == "high"
-    assert data["llm_dedup_reasoning_effort"] == "low"
-    assert data["fetch_concurrency"] == 12
-    assert data == {k: v for k, v in snapshot["settings"].items() if k not in {"llm_model", "result_dir"}}
+    for key in (
+        "llm_analyze_reasoning_effort",
+        "llm_dedup_reasoning_effort",
+        "fetch_concurrency",
+        "expand_search_count",
+    ):
+        assert key not in data
+        assert snapshot["settings"][key] == getattr(config, key)
     assert not {"llm_model", "llm_api_key", "llm_base_url", "result_dir"} & data.keys()
     _preset(monkeypatch, "delete", "weekly")
     assert not preset.names()
@@ -162,3 +166,18 @@ def test_invalid_fetcher():
     path.write_text('{"prompt":"news","fetcher":"wrong"}')
     with pytest.raises(ValueError, match="fetcher"):
         preset.load("news")
+
+
+def test_resolved_options(monkeypatch):
+    monkeypatch.setenv("MAX_PAGES", "123")
+    cfg = Settings(prompt="news")
+    cfg.browser_storage_state = [".crawlme/ig-session.json"]
+    preset.save("weekly", cfg)
+    monkeypatch.setenv("MAX_PAGES", "456")
+    _, restored = decode_checkpoint(_snapshot(cfg.checkpoint_dump()), "test")
+    saved = preset.load("weekly")
+    assert restored.preset_dump() == saved
+    assert saved["max_pages"] == 123
+    assert saved["domain_budget"] == 0
+    assert saved["browser_storage_state"] == cfg.browser_storage_state
+    assert "preset_fields" not in cfg.checkpoint_dump()

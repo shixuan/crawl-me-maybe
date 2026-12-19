@@ -922,9 +922,11 @@ def test_run_preset(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_MODEL", "current")
+    monkeypatch.setenv("LLM_ANALYZE_REASONING_EFFORT", "low")
     monkeypatch.setenv("FETCH_CONCURRENCY", "3")
     config = Settings(
         prompt="news",
+        log_level="WARNING",
         seeds=["https://example.com/a,b"],
         max_pages=13,
         since="7 days",
@@ -944,9 +946,10 @@ def test_run_preset(tmp_path, monkeypatch):
         main()
     cfg = captured["cfg"]
     assert cfg.prompt == "news"
+    assert cfg.log_level == "WARNING"
     assert cfg.llm_model == "current"
-    assert cfg.fetch_concurrency == 9
-    assert cfg.llm_analyze_reasoning_effort == "high"
+    assert cfg.fetch_concurrency == 3
+    assert cfg.llm_analyze_reasoning_effort == "low"
     assert cfg.seeds == config.seeds
     assert captured["goal"].since is not None
     assert captured["goal"].max_pages == 13
@@ -959,6 +962,8 @@ def test_run_preset(tmp_path, monkeypatch):
         "weekly",
         "--page-budget",
         "0",
+        "--log-level",
+        "INFO",
         "--no-ignore-robots",
         "--dedup",
         "off",
@@ -967,6 +972,7 @@ def test_run_preset(tmp_path, monkeypatch):
         main()
     cfg = captured["cfg"]
     assert cfg.prompt == "updates"
+    assert cfg.log_level == "INFO"
     assert not cfg.ignore_robots
     assert not cfg.dedup_enabled
     assert cfg.max_pages == 0

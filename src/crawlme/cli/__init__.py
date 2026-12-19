@@ -31,7 +31,7 @@ def main() -> None:
     run_p.add_argument("prompt", nargs="?", help="Crawl goal description (overrides the preset prompt)")
     run_p.add_argument("--preset", metavar="NAME", help="Start from a saved preset and override it with run options")
     run_p.add_argument(
-        "--save-preset", metavar="NAME", help="Save the resolved options as a new preset before crawling"
+        "--save-preset", metavar="NAME", help="Save resolved task options as a new preset before crawling"
     )
     run_p.add_argument(
         "--max-relevant",

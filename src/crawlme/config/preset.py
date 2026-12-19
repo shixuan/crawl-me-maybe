@@ -44,8 +44,10 @@ def load(name: str) -> dict[str, Any]:
         raise ValueError(f"Cannot read preset {name!r}: {exc}") from exc
     except (UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"Preset {name!r} contains invalid JSON.") from exc
-    if not isinstance(data, dict) or not data.keys() <= PRESET_FIELDS:
-        raise ValueError(f"Preset {name!r} contains unsupported settings.")
+    if not isinstance(data, dict):
+        raise ValueError(f"Preset {name!r} must be a JSON object.")
+    if unsupported := data.keys() - PRESET_FIELDS:
+        raise ValueError(f"Preset {name!r} contains unsupported settings: {', '.join(sorted(unsupported))}")
     if not isinstance(data.get("prompt"), str) or not data["prompt"].strip():
         raise ValueError(f"Preset {name!r} needs a prompt.")
     try:

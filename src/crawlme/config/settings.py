@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from crawlme.digest.fetcher.base import DEFAULT_UA
 
 # New settings stay local until explicitly approved for persistence.
-CHECKPOINT_FIELDS = frozenset(
+PRESET_FIELDS = frozenset(
     {
         "prompt",
         "since",
@@ -25,7 +25,6 @@ CHECKPOINT_FIELDS = frozenset(
         "max_tokens",
         "max_duration_sec",
         "max_relevant",
-        "relevance_threshold",
         "depth_limit",
         "domain_budget",
         "fetcher",
@@ -33,37 +32,38 @@ CHECKPOINT_FIELDS = frozenset(
         "analysis_enabled",
         "analyzer_max_chars",
         "dedup_enabled",
-        "ranking_enabled",
         "recall",
         "log_level",
-        "result_dir",
-        "llm_model",
-        "llm_concurrency",
-        "llm_max_output_tokens",
-        "llm_max_batch_chars",
-        "llm_rank_reasoning_effort",
-        "llm_analyze_reasoning_effort",
-        "llm_goal_reasoning_effort",
-        "llm_seeds_reasoning_effort",
-        "llm_dedup_reasoning_effort",
-        "llm_dedup_max_chars",
-        "fetch_concurrency",
-        "fetch_timeout_connect",
-        "fetch_timeout_read",
-        "fetch_max_retries",
-        "browser_max_payload_bytes",
-        "feed_scrolls",
-        "user_agents",
-        "extract_timeout",
-        "candidate_buffer_size",
-        "expand_seeds_count",
-        "expand_search_count",
-        "log_format",
     }
 )
 
-
-PRESET_FIELDS = CHECKPOINT_FIELDS - {"result_dir", "llm_model"}
+CHECKPOINT_FIELDS = PRESET_FIELDS | {
+    "relevance_threshold",
+    "ranking_enabled",
+    "result_dir",
+    "llm_model",
+    "llm_concurrency",
+    "llm_max_output_tokens",
+    "llm_max_batch_chars",
+    "llm_rank_reasoning_effort",
+    "llm_analyze_reasoning_effort",
+    "llm_goal_reasoning_effort",
+    "llm_seeds_reasoning_effort",
+    "llm_dedup_reasoning_effort",
+    "llm_dedup_max_chars",
+    "fetch_concurrency",
+    "fetch_timeout_connect",
+    "fetch_timeout_read",
+    "fetch_max_retries",
+    "browser_max_payload_bytes",
+    "feed_scrolls",
+    "user_agents",
+    "extract_timeout",
+    "candidate_buffer_size",
+    "expand_seeds_count",
+    "expand_search_count",
+    "log_format",
+}
 
 
 class Settings(BaseSettings):
