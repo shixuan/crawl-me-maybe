@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.9.0](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.5...v0.9.0) (2026-12-19)
+
+
+### Features
+
+* **cli:** clear inherited task options with explicit empty arguments ([04bbc6b](https://github.com/shixuan/crawl-me-maybe/commit/04bbc6b898306af42370fc3a09cf24b9a38677b6))
+* **cli:** discover matching platform sessions when starting a crawl ([c81d498](https://github.com/shixuan/crawl-me-maybe/commit/c81d498a0151d1450ab571b66688b00c5355dcf2))
+* **cli:** extract named presets from task checkpoints and manage local presets ([1da653a](https://github.com/shixuan/crawl-me-maybe/commit/1da653a5fa3432e8c87bd41ec4656d97f3128a46))
+* **cli:** list runs with task IDs, local start times and prompt previews ([05a16c4](https://github.com/shixuan/crawl-me-maybe/commit/05a16c4655d3e8c178f9813d9763347c535e66ba))
+* **cli:** save resolved crawl options as a new preset before startup ([ee63f08](https://github.com/shixuan/crawl-me-maybe/commit/ee63f085b9fe489f97cc48145e50fafe54b6b3cf))
+* **cli:** start crawls from named presets with per-run overrides ([dbe2b34](https://github.com/shixuan/crawl-me-maybe/commit/dbe2b347ab8863d914cd2e8413c0f4ef5af13311))
+* **resume:** reuse platform session lookup when checkpoints have no session ([4fa1acb](https://github.com/shixuan/crawl-me-maybe/commit/4fa1acbee56a397939b6893c675902335ae93cf3))
+* **session:** default browser captures to platform files under .crawlme ([c443cb4](https://github.com/shixuan/crawl-me-maybe/commit/c443cb4382b7db3727b46b4299b7d1c5f0e9c9c3))
+
+
+### Fixes
+
+* **cli:** explain how to replace an existing session with --force ([5814ed1](https://github.com/shixuan/crawl-me-maybe/commit/5814ed17f95ccf19c7afaf30801a7ff96eb11e59))
+* **cli:** reject explicit platform search with expansion disabled ([7591b73](https://github.com/shixuan/crawl-me-maybe/commit/7591b73753a5bcf1e69424d17945d7eb9ef8622a))
+* **config:** exclude task inputs from environment and dotenv sources ([3c72470](https://github.com/shixuan/crawl-me-maybe/commit/3c72470a9db960986707447647bad82082a3f5de))
+* **config:** reject invalid fetchers and nonpositive concurrency before startup ([b7af807](https://github.com/shixuan/crawl-me-maybe/commit/b7af807f58238f1f476cbd782e8fed2680df8c95))
+* **frontier:** apply task domain scope to seeds and discovered links ([94277a3](https://github.com/shixuan/crawl-me-maybe/commit/94277a34775fa14280c704fed4b6c43447779b79))
+* **frontier:** keep new items eligible after clock rollback ([3958125](https://github.com/shixuan/crawl-me-maybe/commit/39581258694b7b3ca241643a0768d9eb578e8656))
+
+
+### Changed
+
+* align preset and session modules and move session capture out of the CLI ([ef47bd0](https://github.com/shixuan/crawl-me-maybe/commit/ef47bd0308635365c02b09e4fb89b38eee8eac68))
+* **checkpoint:** share snapshot decoding and allowlist persisted settings ([e57e310](https://github.com/shixuan/crawl-me-maybe/commit/e57e310127d4b768a72a5ebaeef2ef6843c87948))
+* **cli:** load command dependencies on demand ([4584b14](https://github.com/shixuan/crawl-me-maybe/commit/4584b140d9bce79650ecafaebeb5182cc5e66737))
+* **config:** build crawl goals and execution options from Settings ([d4d955e](https://github.com/shixuan/crawl-me-maybe/commit/d4d955ecbaa15a059cef2766412afe93698a36c3))
+* **config:** centralize crawl defaults and remove session-dependent domain limits ([4ac8aa7](https://github.com/shixuan/crawl-me-maybe/commit/4ac8aa7000612fd840d17a141e55aad816d1e227))
+* **config:** derive environment, preset and checkpoint fields from annotations ([94babcd](https://github.com/shixuan/crawl-me-maybe/commit/94babcd9193e232c5c761a6a740d556e97129b8c))
+* **config:** move Settings into the config package ([c1434f5](https://github.com/shixuan/crawl-me-maybe/commit/c1434f5616ff71381c0ac777779a26b974db91e7))
+* **preset:** save resolved task options including log level and exclude runtime settings ([ada6cfb](https://github.com/shixuan/crawl-me-maybe/commit/ada6cfb9de7c4fc8107483cc95be48a5b7686b5b))
+* **scheduler:** isolate pipeline construction dependencies ([259644a](https://github.com/shixuan/crawl-me-maybe/commit/259644a88d321289698aa0b81915097ff419fd54))
+* **seeds:** resolve seed URLs and domain scope once before discovery ([2215f2b](https://github.com/shixuan/crawl-me-maybe/commit/2215f2be93effa5d9523341aa66dc430efaaa3c3))
+
 ## [0.8.5](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.4...v0.8.5) (2026-12-17)
 
 
