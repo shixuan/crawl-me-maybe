@@ -69,6 +69,8 @@ def _settings(args: argparse.Namespace) -> Settings:
     if args.allowed_domains:
         values["allowed_domains"] = _split(args.allowed_domains)
     if args.platform:
+        if args.expand_seeds is False:
+            raise ValueError("--platform and --no-expand-seeds are mutually exclusive")
         values["expand_seeds"] = True
         values["search_platforms"] = list(dict.fromkeys(_split(args.platform)))
     return Settings(**values)

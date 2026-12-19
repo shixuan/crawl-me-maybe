@@ -1063,3 +1063,12 @@ def test_session_precedence(tmp_path, monkeypatch, _installed, explicit):
     with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
         main()
     assert captured["cfg"].browser_storage_state == [custom]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--platform", "reddit", "--no-expand-seeds"], ["--no-expand-seeds", "--platform", "reddit"]]
+)
+def test_platform_conflict(flags, capsys):
+    with patch("sys.argv", ["crawl", "run", "news", *flags]), pytest.raises(SystemExit):
+        main()
+    assert "--platform and --no-expand-seeds" in capsys.readouterr().err
