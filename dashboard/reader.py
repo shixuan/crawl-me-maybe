@@ -46,13 +46,14 @@ def read_progress(run_dir: Path, task_id: str) -> dict[str, Any]:
     }
 
 
-def _can_resume(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> bool:
+def _resume_sessions(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> list[dict[str, Any]] | None:
+    """None means unavailable. An empty list is a resumable task without saved logins."""
     from crawlme.checkpoint import decode_checkpoint
     from crawlme.persist import Lock
     from crawlme.runtime.task import RESUMABLE
 
     if "state" not in task.keys() or task["state"] not in RESUMABLE:
-        return False
+        return None
     try:
         # Even a task marked interrupted can still be flushing its last writes.
         lock = Lock(str(db))
@@ -61,11 +62,11 @@ def _can_resume(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> bool:
             lock.release()
         row = con.execute(queries.CHECKPOINT, (task["task_id"] + "-latest",)).fetchone()
         if row is None:
-            return False
-        decode_checkpoint(row[0], task["task_id"])
+            return None
+        _, settings = decode_checkpoint(row[0], task["task_id"])
+        return [{"path": path, "exists": Path(path).is_file()} for path in settings.browser_storage_state]
     except (OSError, ValueError, sqlite3.Error):
-        return False
-    return True
+        return None
 
 
 def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[str, Any]]:
@@ -78,20 +79,28 @@ def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[s
             continue
         try:
             task = con.execute("SELECT * FROM tasks ORDER BY start_at DESC LIMIT 1").fetchone()
-            if task is None or (resumable_only and not _can_resume(db, con, task)):
+            if task is None:
                 continue
             goal = con.execute("SELECT * FROM goals WHERE goal_id = ?", (task["goal_id"],)).fetchone()
+            run = {
+                "run": db.parent.parent.name,
+                "task_id": task["task_id"],
+                "started": task["start_at"],
+                "prompt": goal["prompt"] if goal else "",
+            }
+            if resumable_only:
+                sessions = _resume_sessions(db, con, task)
+                if sessions is not None:
+                    out.append({**run, "sessions": sessions})
+                continue
             counts = dict(con.execute("SELECT classification, COUNT(*) FROM page_analyses GROUP BY 1").fetchall())
             counters = json.loads(task["counters"] or "{}")
             out.append(
                 {
-                    "run": db.parent.parent.name,
-                    "task_id": task["task_id"],
+                    **run,
                     "state": task["state"],
                     "reason": task["stopping_reason"] or "",
-                    "started": task["start_at"],
                     "ended": task["end_at"] or "",
-                    "prompt": (goal["prompt"] if goal else ""),
                     "pages": counters.get("pages_fetched", 0),
                     "tokens": counters.get("tokens_used", 0),
                     "counts": counts,

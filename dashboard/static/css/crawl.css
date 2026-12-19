@@ -41,3 +41,8 @@
 #jobs :is(.ansi-35, .ansi-95) { color: #933580; }
 #jobs :is(.ansi-36, .ansi-96) { color: #006e85; }
 #jobs :is(.ansi-37, .ansi-90) { color: #68707c; }
+
+#resume-logins { margin-top: 20px; }
+#original-sessions { margin-top: 6px; }
+#resume-sessions, #resume-help { margin: 6px 0 0 28px; }
+#original-sessions .missing { color: #ad3344; }

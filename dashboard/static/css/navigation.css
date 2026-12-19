@@ -46,7 +46,7 @@
 [data-page][hidden] { display: none; }
 .page { max-width: 1240px; margin: 0 auto; }
 .page h2 { margin: 0; font: 700 22px var(--rounded); }
-.page a { color: var(--accent-deep); }
+.page a:not(.action) { color: var(--accent-deep); }
 .page code { overflow-wrap: anywhere; }
 
 /* Keep the page width unchanged when the drawer locks scrolling. */

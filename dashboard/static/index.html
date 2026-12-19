@@ -269,8 +269,15 @@
         <fieldset disabled>
           <label>Run<select name="task" id="resume-task"></select></label>
           <label>Log level<select name="log-level" id="resume-level"></select></label>
-          <div class="check-row" id="resume-sessions"></div>
-          <p class="hint">Leave sessions unchecked to keep the saved login paths. Selecting files replaces the full list.</p>
+          <fieldset id="resume-logins">
+            <legend>Sessions</legend>
+            <div id="original-sessions" class="hint"></div>
+            <label class="check"><input type="checkbox" id="replace-sessions"> Use different sessions</label>
+            <div id="resume-sessions" class="check-row" hidden></div>
+            <p id="resume-help" class="hint" hidden>
+              <span></span> <a href="#/settings/sessions">Create a session</a>
+            </p>
+          </fieldset>
         </fieldset>
         <footer>
           <span role="status"></span>

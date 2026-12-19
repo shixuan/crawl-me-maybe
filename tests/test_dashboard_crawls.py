@@ -221,7 +221,8 @@ def test_resume_options(tmp_path, monkeypatch):
 def test_recovery_list(tmp_path):
     db = tmp_path / "run" / "db" / "crawl.db"
     db.parent.mkdir(parents=True)
-    snapshot = {"version": VERSION, "task": {"task_id": "abc"}, "settings": Settings().checkpoint_dump()}
+    cfg = Settings(browser_storage_state=[])
+    snapshot = {"version": VERSION, "task": {"task_id": "abc"}, "settings": cfg.checkpoint_dump()}
     with closing(sqlite3.connect(db)) as con:
         con.executescript(DDL)
         con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'goal', 'RUNNING', '')")
@@ -235,7 +236,20 @@ def test_recovery_list(tmp_path):
             assert not list_runs(tmp_path, resumable_only=True)
         finally:
             lock.release()
-        assert list_runs(tmp_path, resumable_only=True)[0]["task_id"] == "abc"
+        run = list_runs(tmp_path, resumable_only=True)[0]
+        assert run["task_id"] == "abc"
+        assert run["sessions"] == []
+        saved = tmp_path / "saved.json"
+        saved.write_text("private")
+        missing = tmp_path / "missing.json"
+        snapshot["settings"]["browser_storage_state"] = [str(saved), str(missing)]
+        con.execute("UPDATE checkpoints SET checkpoint_json = ?", (json.dumps(snapshot),))
+        con.commit()
+        assert list_runs(tmp_path, resumable_only=True)[0]["sessions"] == [
+            {"path": str(saved), "exists": True},
+            {"path": str(missing), "exists": False},
+        ]
+        assert "sessions" not in list_runs(tmp_path)[0]
         con.execute("UPDATE tasks SET state = 'COMPLETED'")
         con.commit()
         assert not list_runs(tmp_path, resumable_only=True)

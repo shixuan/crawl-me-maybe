@@ -11,13 +11,50 @@ function bindResume(panel, refresh) {
   const status = form.querySelector('[role="status"]');
   const task = form.elements.task;
   const level = form.elements["log-level"];
+  const replaceSessions = form.querySelector("#replace-sessions");
+  const original = form.querySelector("#original-sessions");
   const sessions = form.querySelector("#resume-sessions");
+  const help = form.querySelector("#resume-help");
   bindSelect(task);
   bindSelect(level);
   let token;
   let sequence = 0;
 
-  panel.ontoggle = async () => {
+  function showSessions(data) {
+    const files = data.runs.find(run => run.task_id === task.value).sessions;
+    const available = Object.entries(data.sessions);
+    const saved = available.filter(([, item]) => item.exists);
+    replaceSessions.checked = false;
+    original.textContent = files.length ? "" : "No sessions used";
+    for (const file of files) {
+      const match = available.find(([, item]) => item.path === file.path);
+      const line = document.createElement("span");
+      line.textContent = match ? match[1].label : file.path;
+      if (!file.exists) {
+        line.className = "missing";
+        line.textContent += " · Session file missing";
+      }
+      if (original.childElementCount) original.append(" · ");
+      original.append(line);
+    }
+    sessions.replaceChildren();
+    checkboxes(sessions, "session", Object.fromEntries(saved.map(([name, item]) => [name, item.label])));
+
+    function update() {
+      const replace = replaceSessions.checked;
+      sessions.hidden = !replace;
+      const missing = files.some(file => !file.exists);
+      button.disabled = replace ? !sessions.querySelector(":checked") : missing;
+      help.hidden = !replace && !missing;
+      help.querySelector("span").textContent = replace
+        ? saved.length ? "Select all sessions to use for this run." : "No saved sessions available."
+        : "Restore the missing file or choose different sessions.";
+    }
+    form.querySelector("#resume-logins").onchange = update;
+    update();
+  }
+
+  async function load() {
     const request = ++sequence;
     if (!panel.open) return;
     fields.disabled = button.disabled = true;
@@ -32,29 +69,32 @@ function bindResume(panel, refresh) {
         status.textContent = "No inactive runs with a compatible checkpoint.";
         return;
       }
+      const selected = task.value;
       task.replaceChildren(...data.runs.map(run =>
         new Option([when(run.started), run.task_id, run.prompt.slice(0, 80)].join(" · "), run.task_id)));
-      level.replaceChildren(new Option("Use checkpoint", ""), ...data.levels.map(value => new Option(value)));
-      const saved = Object.entries(data.sessions).filter(([, item]) => item.exists);
-      sessions.replaceChildren();
-      checkboxes(sessions, "session", Object.fromEntries(saved.map(([name, item]) => [name, item.label])));
-      fields.hidden = fields.disabled = button.disabled = false;
+      level.replaceChildren(new Option("Keep it as is", ""), ...data.levels.map(value => new Option(value)));
+      if (data.runs.some(run => run.task_id === selected)) task.value = selected;
+      fields.hidden = fields.disabled = false;
+      task.onchange = () => showSessions(data);
+      showSessions(data);
       status.textContent = "Continue from the last checkpoint with the remaining budget.";
     } catch (error) {
       if (request !== sequence) return;
       status.classList.add("error");
       status.textContent = error.message;
     }
-  };
+  }
+  panel.ontoggle = load;
+  panel.closest("[data-page]").addEventListener("revisit", load);
 
   form.onsubmit = async event => {
     event.preventDefault();
     if (button.disabled) return;
-    const data = new FormData(form);
+    const session = replaceSessions.checked ? new FormData(form).getAll("session") : [];
     fields.disabled = button.disabled = true;
     status.textContent = "Resuming…";
     try {
-      await resumeJob(token, { task: task.value, "log-level": level.value, session: data.getAll("session") });
+      await resumeJob(token, { task: task.value, "log-level": level.value, session });
       panel.open = false;
       await refresh();
     } catch (error) {
