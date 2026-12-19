@@ -470,6 +470,7 @@ def test_missing_instagram(tmp_path, capsys, monkeypatch, file):
     ],
 )
 def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, flags):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     path = _session(tmp_path)
     with (
@@ -485,6 +486,7 @@ def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, 
 
 
 def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed):
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("LLM_API_KEY", "test")
     instagram = _session(tmp_path)
     reddit = tmp_path / "custom.json"
@@ -1072,3 +1074,16 @@ def test_platform_conflict(flags, capsys):
     with patch("sys.argv", ["crawl", "run", "news", *flags]), pytest.raises(SystemExit):
         main()
     assert "--platform and --no-expand-seeds" in capsys.readouterr().err
+
+
+def test_preserve_other_login(tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BROWSER_STORAGE_STATE", "[]")
+    folder = tmp_path / ".crawlme"
+    folder.mkdir()
+    (folder / "ig-session.json").write_text('{"cookies":[{"name":"id","value":"x","domain":".reddit.com"}]}')
+    with patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://instagram.com/a/"]), pytest.raises(SystemExit):
+        main()
+    err = capsys.readouterr().err
+    assert "crawl session .crawlme/ig-session.json --feed instagram" in err
+    assert "--force" in err and "replace the entire file" in err
