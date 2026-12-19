@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 import pytest
 
-from dashboard.crawls import arguments, options
+from crawlme.config import DEFAULTS, Settings, preset
+from dashboard.crawls import arguments, manage_preset, options
 from dashboard.jobs import BusyError, Jobs
 from scripts.wizard import session
 
@@ -99,7 +100,7 @@ def test_limit_defaults(monkeypatch):
     monkeypatch.setenv("DOMAIN_BUDGET", "19")
     monkeypatch.setenv("ANALYZER_MAX_CHARS", "700")
     data = options()
-    assert data["limits"]["domain-budget"]["default"] == 19
+    assert data["limits"]["domain-budget"]["default"] == DEFAULTS.domain_budget
     assert data["analyzer_chars"] == 700
 
 
@@ -117,3 +118,48 @@ def test_disabled_switches(monkeypatch, tmp_path):
 def test_disabled_search(tmp_path):
     with pytest.raises(ValueError, match="requires seed expansion"):
         arguments({"prompt": "news", "expand-seeds": "off", "platform": ["reddit"]}, tmp_path)
+
+
+def test_task_preset(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = Settings(
+        prompt="news",
+        seeds=["https://example.org/a,b", "https://example.org/c"],
+        allowed_domains=["example.org"],
+        browser_storage_state=["custom.json"],
+        max_pages=12,
+        dedup_enabled=False,
+        llm_api_key="private",
+    )
+    with patch("crawlme.checkpoint.load_settings", return_value=cfg) as load:
+        saved = manage_preset({"action": "save", "task": "old", "name": "daily"}, tmp_path)
+        load.assert_awaited_once_with(tmp_path, "old")
+    assert options()["presets"] == ["daily"]
+    form = manage_preset({"action": "load", "name": "daily"}, tmp_path)
+    assert form == saved["form"]
+    assert "private" not in json.dumps(form)
+    assert form["session"] == ["custom.json"]
+    assert form["seeds"].splitlines() == cfg.seeds
+    assert form["page-budget"] == 12
+    assert form["dedup"] == "off"
+    manage_preset({"action": "delete", "name": "daily"}, tmp_path)
+    assert preset.names() == []
+
+
+def test_preset_overrides(tmp_path):
+    data = {"preset": "daily", "prompt": "news", "platform": ["reddit"], "save-preset": "weekly"}
+    args = arguments(data, tmp_path)
+    assert "--preset=daily" in args
+    assert "--save-preset=weekly" in args
+    assert "--seeds=" in args
+    assert not any(arg.startswith("--session") for arg in args)
+    args = arguments({**data, "session": [], "since": "", "allowed-domains": ""}, tmp_path)
+    assert {"--session=", "--since=", "--allowed-domains="} <= set(args)
+
+
+def test_preset_seed_domains(tmp_path):
+    content = {"seeds": ["https://example.org"], "allowed_domains": ["example.org"]}
+    data = {"preset": "daily", "prompt": "news", "seed-file": content, "allowed-domains": ""}
+    args = arguments(data, tmp_path, tmp_path / "seeds.json")
+    assert "--platform=" in args
+    assert "--allowed-domains=" not in args

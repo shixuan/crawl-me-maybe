@@ -25,6 +25,7 @@ def test_login_input(manager, option):
 
 def test_login_replace(manager, tmp_path):
     path = tmp_path / manager.status()["platforms"]["instagram"]["path"]
+    path.parent.mkdir()
     path.write_text("private")
     with pytest.raises(ValueError, match="replacement"):
         manager.handle({"action": "start", "source": "instagram"})

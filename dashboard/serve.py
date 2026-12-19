@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import errno
 import json
+import os
 import secrets
 import sqlite3
 import sys
@@ -22,6 +23,7 @@ if not __package__:
 
 from dashboard import bootstrap
 from dashboard.jobs import BusyError, Jobs
+from scripts.wizard import ROOT
 
 STATIC = Path(__file__).parent / "static"
 
@@ -147,7 +149,7 @@ class Handler(LocalHandler):
             self._json({"error": str(error)}, 400)
 
     def do_POST(self) -> None:
-        if self.path != "/api/jobs" and not self.path.startswith("/api/settings/"):
+        if self.path not in {"/api/jobs", "/api/presets"} and not self.path.startswith("/api/settings/"):
             self._json({"error": "no such endpoint"}, 404)
             return
         if not self._authorized():
@@ -165,6 +167,16 @@ class Handler(LocalHandler):
                 raise ValueError
         except ValueError:
             self._json({"error": "Invalid JSON request."}, 400)
+            return
+        if self.path == "/api/presets":
+            from dashboard.crawls import manage_preset
+
+            try:
+                self._json(manage_preset(data, self.results_dir))
+            except ValueError as error:
+                self._json({"error": str(error)}, 400)
+            except OSError:
+                self._json({"error": "Cannot access saved presets."}, 500)
             return
         if self.path == "/api/jobs":
             try:
@@ -231,7 +243,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
 
-    results = Path(args.results_dir)
+    results = Path(args.results_dir).absolute()
     if sys.version_info < (3, 10):  # noqa: UP036
         print("The dashboard requires Python 3.10 or newer.", file=sys.stderr)
         return 2
@@ -239,6 +251,8 @@ def main() -> int:
         print(f"no results directory at {results}", file=sys.stderr)
         return 2
     Handler.results_dir = results
+    # Resolve project-relative presets in the same directory as crawl jobs.
+    os.chdir(ROOT)
 
     ready = bootstrap.installed()
     if not ready and bootstrap.project_ready():

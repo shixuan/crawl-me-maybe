@@ -65,6 +65,10 @@ export function crawlOptions() {
   return api("/api/crawl-options");
 }
 
+export function managePreset(token, action, name, task) {
+  return post("/api/presets", token, { action, name, task });
+}
+
 export function startCrawl(token, data) {
   return post("/api/jobs", token, data);
 }

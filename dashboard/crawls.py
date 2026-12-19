@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from crawlme.config import Settings
+from crawlme.config import Settings, preset
+from crawlme.errors import Error
 from crawlme.logging.config import LOG_LEVELS
 from crawlme.platforms import FEEDS, SOURCES
 from scripts.wizard import ROOT
@@ -29,6 +31,8 @@ _CHOICES = {
     "log-level": LOG_LEVELS,
 }
 _FIELDS = {
+    "preset",
+    "save-preset",
     "draining",
     "seed-file",
     "prompt",
@@ -47,6 +51,7 @@ def options() -> dict:
     return {
         "platforms": {name: SOURCES[name]["label"] for name in FEEDS},
         "sessions": session_options(),
+        "presets": preset.names(),
         "limits": {
             flag: {"label": label, "default": getattr(settings, field)} for flag, (label, field) in _LIMITS.items()
         },
@@ -54,6 +59,50 @@ def options() -> dict:
         "switches": {flag: getattr(settings, field) for flag, field in _SWITCHES.items()},
         "analyzer_chars": settings.analyzer_max_chars,
     }
+
+
+def _preset_form(cfg: Settings) -> dict:
+    """Project the saved task onto the same controls as a fresh crawl."""
+    return {
+        "prompt": cfg.prompt,
+        "seeds": "\n".join(cfg.seeds),
+        "platform": cfg.search_platforms,
+        "session": cfg.browser_storage_state,
+        "since": cfg.since or "",
+        "allowed-domains": ", ".join(cfg.allowed_domains or []),
+        "fetcher": cfg.fetcher,
+        "analysis": "on" if cfg.analysis_enabled else "off",
+        "dedup": "on" if cfg.dedup_enabled else "off",
+        "log-level": cfg.log_level,
+        "analyzer-max-chars": cfg.analyzer_max_chars,
+        **{flag: getattr(cfg, field) for flag, (_, field) in _LIMITS.items()},
+        **{flag: getattr(cfg, field) for flag, field in _SWITCHES.items()},
+    }
+
+
+def manage_preset(data: dict, results: Path) -> dict:
+    action = data.get("action")
+    name = data.get("name")
+    if not isinstance(name, str) or not name:
+        raise ValueError("Enter a preset name.")
+    if action == "load":
+        return _preset_form(Settings(**preset.load(name)))
+    if action == "delete":
+        preset.delete(name)
+        return {"presets": preset.names()}
+    if action == "save":
+        from crawlme.checkpoint import load_settings
+
+        task = data.get("task")
+        if not isinstance(task, str) or not task:
+            raise ValueError("Choose a previous run.")
+        try:
+            cfg = asyncio.run(load_settings(results, task))
+        except Error as error:
+            raise ValueError(str(error)) from error
+        preset.save(name, cfg)
+        return {"presets": preset.names(), "form": _preset_form(cfg)}
+    raise ValueError("Unknown preset action.")
 
 
 def _names(value: object, allowed: dict) -> list[str]:
@@ -92,7 +141,9 @@ def _seed_args(data: dict, seed_path: Path | None) -> list[str]:
         args.append(f"--seeds={seed_path}")
     elif seeds:
         args.append("--seeds=" + ",".join(seeds))
-    if platforms:
+    elif data.get("preset"):
+        args.append("--seeds=")
+    if platforms or data.get("preset"):
         args.append("--platform=" + ",".join(platforms))
     if not seeds and not platforms and data.get("expand-seeds") != "on":
         raise ValueError("Enter seed URLs, choose a JSON file or enable seed expansion.")
@@ -110,7 +161,13 @@ def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[
     if not prompt:
         raise ValueError("Enter a crawl goal.")
     args = ["run", f"--result-dir={results.absolute()}"]
+    if name := data.get("preset"):
+        args.append(f"--preset={name}")
+    if save := data.get("save-preset", "").strip():
+        args.append(f"--save-preset={save}")
     args.extend(_seed_args(data, seed_path))
+    if data.get("preset") and data.get("session") == []:
+        args.append("--session=")
     sessions = session_options()
     for name in _names(data.get("session", []), sessions):
         if not sessions[name]["exists"]:
@@ -134,6 +191,11 @@ def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[
     for flag in (*_LIMITS, "analyzer-max-chars", *_CHOICES, "since", "allowed-domains"):
         value = data.get(flag, "").strip()
         if not value:
+            if data.get("preset") and flag in ("since", "allowed-domains") and flag in data:
+                content = data.get("seed-file")
+                if flag == "allowed-domains" and isinstance(content, dict) and "allowed_domains" in content:
+                    continue
+                args.append(f"--{flag}=")
             continue
         if flag in _LIMITS or flag == "analyzer-max-chars":
             if not value.isascii() or not value.isdecimal():

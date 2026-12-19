@@ -184,6 +184,20 @@
 <form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
   <h2>new crawl</h2>
   <fieldset disabled>
+    <div class="preset-row">
+      <label>Preset<select name="preset"></select></label>
+      <button type="button" class="text-button" id="delete-preset" hidden>Delete preset</button>
+    </div>
+    <details id="from-run">
+      <summary>Save a preset from a previous run</summary>
+      <label>Run<select id="preset-task"></select></label>
+      <div class="preset-row">
+        <label>Preset name<input id="task-preset-name" placeholder="weekend"></label>
+        <button type="button" class="text-button" id="save-task-preset">Save and load</button>
+      </div>
+      <p class="hint">Loads the saved settings into this form without starting a crawl.</p>
+    </details>
+    <p id="preset-status" aria-live="polite"></p>
     <label>Goal
       <textarea name="prompt" required rows="3" placeholder="What would you like to find?"></textarea>
     </label>
@@ -201,13 +215,14 @@
       <p class="hint">Leave unchecked to use the default sources. Expansion requires a configured <a href="#/settings/model">model</a>.</p>
     </div>
     <h3>Sessions</h3>
+    <label class="check" hidden><input id="preset-sessions" type="checkbox"> <span></span></label>
     <div class="check-row" id="crawl-sessions"></div>
-    <p class="hint">Select saved logins for this crawl or <a href="#/settings/sessions">create a session</a>.</p>
+    <p class="hint">Leave all unchecked for automatic lookup. Select files to override or <a href="#/settings/sessions">create a session</a>.</p>
     <details>
       <summary>Budgets and limits</summary>
       <label class="check"><input name="draining" type="checkbox"> Drain the frontier without a page limit</label>
       <div class="settings-grid" id="crawl-limits"></div>
-      <p class="hint">Leave limits blank to use defaults. Set pages per domain to 0 for no per-domain limit.</p>
+      <p class="hint">Blank limits use the values shown. Set pages per domain to 0 for no per-domain limit.</p>
     </details>
     <details>
       <summary>Sources and analysis</summary>
@@ -223,6 +238,8 @@
       <label class="check"><input name="recall" type="checkbox"> Keep rejected candidates at the back of the queue</label>
       <label class="check"><input name="ignore-robots" type="checkbox"> Ignore robots.txt</label>
     </details>
+    <label>Save as a new preset <input name="save-preset" placeholder="Optional name"></label>
+    <p class="hint">Saved when the crawl starts. Existing presets stay unchanged.</p>
   </fieldset>
   <footer>
     <span role="status">Loading…</span>
