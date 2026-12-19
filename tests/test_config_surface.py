@@ -53,3 +53,17 @@ def test_invalid_env(monkeypatch, field, value):
     monkeypatch.setenv(field.upper(), value)
     with pytest.raises(ValueError, match=field):
         Settings(_env_file=None)
+
+
+def test_budget_defaults(monkeypatch):
+    from crawlme.config import DEFAULTS
+    from crawlme.goals import Goal
+    from crawlme.runtime import Limits
+
+    monkeypatch.setenv("DOMAIN_BUDGET", "23")
+    cfg = Settings(_env_file=None)
+    assert Goal.from_settings(cfg).domain_budget == 23
+    goal = Goal(prompt="test")
+    for name in ("max_pages", "max_tokens", "max_duration_sec", "max_relevant", "domain_budget", "depth_limit"):
+        assert getattr(goal, name) == getattr(DEFAULTS, name)
+    assert Limits().relevance_threshold == DEFAULTS.relevance_threshold

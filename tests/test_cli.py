@@ -340,27 +340,15 @@ def test_recall_flag(tmp_path):
     assert captured["cfg"].recall is True
 
 
-def test_feed_no_ceiling(_installed, tmp_path):
-    """A session says this reads a platform, and there every candidate
-    shares one host: a per-domain ceiling is a total."""
-    captured: dict = {}
-    argv = [
-        "crawl",
-        "run",
-        "p",
-        "--seeds",
-        "https://instagram.com/a/",
-        "--session",
-        _session(tmp_path),
-        "--result-dir",
-        str(tmp_path),
-    ]
-    with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
-            try:
-                main()
-            except SystemExit:
-                pass
+def test_no_domain_limit(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DOMAIN_BUDGET", raising=False)
+    captured = {}
+    with (
+        patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
+        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+    ):
+        main()
     assert captured["goal"].domain_budget == 0
 
 

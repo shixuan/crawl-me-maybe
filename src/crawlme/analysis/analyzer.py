@@ -11,7 +11,7 @@ from typing import Any
 from crawlme import prompts
 from crawlme.analysis.models import AnalysisResult
 from crawlme.analysis.validator import AnalysisError, item_entries, page_text, validate_analysis, validate_time
-from crawlme.config import Settings
+from crawlme.config import DEFAULTS, Settings
 from crawlme.digest import Page
 from crawlme.goals import Goal
 from crawlme.llm import Client, Stage, TokenBudget, parse_json_response
@@ -21,14 +21,10 @@ from crawlme.logging.progress import activity
 logger = logging.getLogger(__name__)
 
 
-# Default analyzer text limit; Settings can override it.
-_MAX_PAGE_CHARS = 3000
-
-
 class Analyzer:
     """Extract supported results from a page."""
 
-    def __init__(self, client: Client, *, max_page_chars: int = _MAX_PAGE_CHARS) -> None:
+    def __init__(self, client: Client, *, max_page_chars: int = DEFAULTS.analyzer_max_chars) -> None:
         self._client = client
         self._max_page_chars = max_page_chars
 

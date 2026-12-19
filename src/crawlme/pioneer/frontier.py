@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from crawlme.checkpoint import Checkpointable
+from crawlme.config import DEFAULTS
 from crawlme.pioneer.buffer import Buffer, RoundRobinBuffer
 from crawlme.pioneer.models import Candidate, FrontierItem, FrontierItemStatus
 from crawlme.pioneer.prefilter import PreFilterContext
@@ -51,7 +52,7 @@ class Frontier(Checkpointable):
 
     def __init__(
         self,
-        domain_budget: int = 50,
+        domain_budget: int = DEFAULTS.domain_budget,
         aging_window: float = 600.0,
         age_factor: float = 1.0,
         source: PriorityQueue | None = None,

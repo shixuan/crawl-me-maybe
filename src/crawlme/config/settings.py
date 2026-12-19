@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     max_relevant: int = Field(default=0, ge=0)
     relevance_threshold: float = Field(default=0.7, ge=0, le=1)
     depth_limit: int = Field(default=5, ge=0)
-    domain_budget: int = Field(default=50, ge=0)
+    domain_budget: int = Field(default=0, ge=0)
     ranking_enabled: bool = True
     dedup_enabled: bool = True
     ignore_robots: bool = False

@@ -99,8 +99,6 @@ async def cmd_run(args: argparse.Namespace) -> Report:
         cfg.browser_storage_state = [path for path in map(session_path, required) if Path(path).is_file()]
         if cfg.browser_storage_state:
             logger.info("using saved sessions: %s", ", ".join(cfg.browser_storage_state))
-    if cfg.browser_storage_state and "domain_budget" not in cfg.model_fields_set:
-        cfg.domain_budget = 0
     session, missing = BrowserSession.prepare(cfg.browser_storage_state, required)
     if missing:
         raise ValueError(session_advice(missing, cfg.browser_storage_state))

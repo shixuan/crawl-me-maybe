@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import datetime
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from pydantic import BaseModel, Field, model_validator
 
+from crawlme.config import DEFAULTS, Settings
 from crawlme.util.dates import _utcnow
 from crawlme.util.ids import _content_id
-
-if TYPE_CHECKING:
-    from crawlme.config import Settings
 
 
 class Goal(BaseModel):
@@ -21,18 +19,18 @@ class Goal(BaseModel):
     # Optional keywords inferred by goal enhancement.
     keywords: list[str] = Field(default_factory=list)
     since: datetime.datetime | None = None
-    max_pages: int = 500
+    max_pages: int = DEFAULTS.max_pages
     # Shared token limit across all LLM stages.
-    max_tokens: int = 500_000
-    max_duration_sec: int = 3600
-    relevance_threshold: float = 0.7
+    max_tokens: int = DEFAULTS.max_tokens
+    max_duration_sec: int = DEFAULTS.max_duration_sec
+    relevance_threshold: float = DEFAULTS.relevance_threshold
     # Stop once this many pages have been judged relevant.  0 means the
     # run has no target and stops only when a budget runs out.
-    max_relevant: int = 0
+    max_relevant: int = DEFAULTS.max_relevant
     # Keep LLM rejections at low priority and disable source retirement.
-    recall: bool = False
-    depth_limit: int = 5
-    domain_budget: int = 50
+    recall: bool = DEFAULTS.recall
+    depth_limit: int = DEFAULTS.depth_limit
+    domain_budget: int = DEFAULTS.domain_budget
     extraction_spec: dict[str, Any] | None = None
     # Meaning of the result's validity window; None disables temporal extraction.
     time_policy: str | None = None

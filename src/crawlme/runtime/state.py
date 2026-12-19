@@ -8,6 +8,7 @@ import datetime
 from typing import Any
 
 from crawlme.checkpoint import Checkpointable
+from crawlme.config import DEFAULTS
 from crawlme.digest import Page
 from crawlme.goals import Goal
 from crawlme.pioneer import FrontierItem
@@ -118,13 +119,13 @@ class PageBook(Checkpointable):
 class Limits:
     """Immutable run budgets and goal constraints."""
 
-    max_pages: int = 0
-    max_tokens: int = 0
-    max_relevant: int = 0
-    relevance_threshold: float = 0.7
+    max_pages: int = DEFAULTS.max_pages
+    max_tokens: int = DEFAULTS.max_tokens
+    max_relevant: int = DEFAULTS.max_relevant
+    relevance_threshold: float = DEFAULTS.relevance_threshold
     # Diagnostic mode: nothing the ranker rejects is discarded, it ranks
     # last, and the page budget decides where to stop.
-    recall: bool = False
+    recall: bool = DEFAULTS.recall
     # since=None leaves the time horizon dormant, which is every run that
     # does not ask for a window.
     since: datetime.datetime | None = None

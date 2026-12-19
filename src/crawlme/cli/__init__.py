@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from crawlme.cli import session
+from crawlme.config import DEFAULTS
 from crawlme.errors import Error
 from crawlme.platforms import FEED_NAMES
 
@@ -48,7 +49,7 @@ def main() -> None:
     run_p.add_argument(
         "--time-budget", "--max-duration", type=int, dest="max_duration", help="Seconds this run may take"
     )
-    run_p.add_argument("--depth-limit", type=int, help="Max depth from seed (default: 5)")
+    run_p.add_argument("--depth-limit", type=int, help=f"Max depth from seed (default: {DEFAULTS.depth_limit})")
     run_p.add_argument("--draining", action="store_true", help="Crawl until frontier drained (ignores --max-pages)")
     run_p.add_argument(
         "--seeds",
@@ -59,11 +60,11 @@ def main() -> None:
         "--allowed-domains",
         help="Comma-separated registrable domains the crawl may not leave",
     )
-    run_p.add_argument("--result-dir", help="Result directory (default: results)")
+    run_p.add_argument("--result-dir", help=f"Result directory (default: {DEFAULTS.result_dir})")
     run_p.add_argument(
         "--dedup",
         choices=["on", "off"],
-        help="Group equivalent analyzed results after crawling (default: on)",
+        help=f"Group equivalent results (default: {'on' if DEFAULTS.dedup_enabled else 'off'})",
     )
     run_p.add_argument(
         "--analysis",
@@ -75,7 +76,7 @@ def main() -> None:
         "--analyzer-max-chars",
         type=int,
         default=None,
-        help="Page text sent to the analyzer per page, in characters (default: 3000)",
+        help=f"Page text sent to the analyzer per page, in characters (default: {DEFAULTS.analyzer_max_chars})",
     )
     run_p.add_argument(
         "--since",
@@ -123,7 +124,11 @@ def main() -> None:
         "--enhance-seeds", dest="expand_seeds", action="store_true", default=None, help=argparse.SUPPRESS
     )
     run_p.add_argument("--ignore-robots", action=argparse.BooleanOptionalAction, help="Bypass robots.txt checks")
-    run_p.add_argument("--domain-budget", type=int, help="Max pages per domain")
+    run_p.add_argument(
+        "--domain-budget",
+        type=int,
+        help=f"Max pages per domain (0 = unlimited, default: {DEFAULTS.domain_budget})",
+    )
     run_p.add_argument(
         "--log-level",
         choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"],
@@ -174,7 +179,7 @@ def main() -> None:
         "--analyzer-max-chars",
         type=int,
         default=None,
-        help="Page text sent to the analyzer per page, in characters (default: 3000)",
+        help=f"Page text sent to the analyzer per page, in characters (default: {DEFAULTS.analyzer_max_chars})",
     )
     replay_p.add_argument(
         "--force",
@@ -191,7 +196,7 @@ def main() -> None:
     dedup_p = sub.add_parser("dedup", help="Group an existing task's analyzed results without re-analyzing pages")
     dedup_p.add_argument("task_id", help="Task ID")
     dedup_p.add_argument("--goal", help="Goal ID (default: the task's original goal)")
-    dedup_p.add_argument("--result-dir", help="Result directory (default: results)")
+    dedup_p.add_argument("--result-dir", help=f"Result directory (default: {DEFAULTS.result_dir})")
     dedup_p.add_argument("--max-tokens", type=int, help="Token budget for this grouping (default: unlimited)")
     dedup_p.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL", "OFF"], default=None)
 

@@ -100,7 +100,7 @@ def create_crawl(
         tracking = Tracker(run_state)
     if frontier is None:
         frontier = Frontier(
-            domain_budget=goal.domain_budget if goal else 50,
+            domain_budget=goal.domain_budget if goal else settings.domain_budget,
             allowed_domains=set(settings.allowed_domains) if settings.allowed_domains else None,
             buffer=RoundRobinBuffer(capacity=settings.candidate_buffer_size),
         )
