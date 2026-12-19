@@ -55,7 +55,7 @@ test('switching baselines ignores the superseded response and clearing restores 
   await second;
   requests[0].resolve(data([row('A')]));
   await first;
-  assert.equal(get('#baseline-name').textContent, 'b');
+  assert.equal(get('#baseline-name').textContent, 'task-b');
   assert.equal(get('#source-count').textContent, '1 new source');
   assert.match(get('#cards').children[0].innerHTML, /href="A"/);
   get('#clear-baseline').onclick();
