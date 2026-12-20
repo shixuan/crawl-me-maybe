@@ -14,7 +14,7 @@ from crawlme.config import DEFAULTS, Settings, preset
 from crawlme.goals import Goal
 from crawlme.persist import Lock
 from crawlme.persist.storage import DDL
-from dashboard.crawls import arguments, manage_preset, options, replay_arguments, resume_arguments
+from dashboard.crawls import arguments, dedup_arguments, manage_preset, options, replay_arguments, resume_arguments
 from dashboard.jobs import BusyError, Jobs
 from dashboard.reader import list_runs, read_progress, replay_progress
 from scripts.wizard import session
@@ -372,3 +372,45 @@ def test_replay_stats(tmp_path):
         con.commit()
     start = datetime(2026, 1, 1, 11, tzinfo=timezone.utc)
     assert replay_progress(tmp_path, "a", start, start.replace(hour=12)) == {"analyzed": 1, "tokens_used": 22}
+
+
+def test_dedup_job(tmp_path):
+    db = tmp_path / "run" / "db" / "crawl.db"
+    db.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'a', 'COMPLETED', '')")
+        con.executemany(
+            "INSERT INTO goals(goal_id, prompt, created_at) VALUES (?, ?, '')", [("a", "News"), ("b", "Art")]
+        )
+        con.commit()
+    data = {"task": "abc", "goal": "b", "max-tokens": "500", "log-level": "INFO"}
+    assert dedup_arguments({"task": "abc"}, tmp_path)[1]["prompt"] == "News"
+    for invalid in ({"goal": "unknown"}, {"prompt": "new"}, {"max-tokens": "-1"}, {"result-dir": ".."}):
+        with pytest.raises(ValueError):
+            dedup_arguments({**data, **invalid}, tmp_path)
+
+    jobs = Jobs()
+    with (
+        patch("dashboard.jobs.subprocess.Popen") as launch,
+        patch("dashboard.jobs.Thread") as thread,
+        patch("dashboard.jobs.settings.read", return_value={}),
+    ):
+        jobs.start(data, tmp_path, command="dedup")
+        assert launch.call_args.args[0][-6:] == [
+            "dedup",
+            "abc",
+            "--goal=b",
+            f"--result-dir={tmp_path}",
+            "--max-tokens=500",
+            "--log-level=INFO",
+        ]
+        assert jobs.status()["state"] == "running"
+        launch.return_value.returncode = 0
+        worker = thread.call_args.kwargs
+        worker["target"](*worker["args"])
+    status = jobs.status()
+    assert status["state"] == "completed"
+    assert status["command"] == "dedup"
+    assert status["goal_id"] == "b" and status["prompt"] == "Art"
+    assert "pages_fetched" not in status and "tokens_used" not in status

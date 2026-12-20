@@ -1,4 +1,4 @@
-import { crawlOptions, replayJob } from "./api.js";
+import { crawlOptions, runAction } from "./api.js";
 import { bindForm } from "./form.js";
 import { bindSelect } from "./select.js";
 import { bindTooltips, openDialog } from "./dialog.js";
@@ -52,34 +52,36 @@ export function bindRuns(refresh) {
   $("#only-with-results").onchange = refresh;
 }
 
-export function bindReplay(currentRun) {
+export function bindActions(currentRun) {
   const actions = $("#run-actions");
-  const dialog = $("#replay-dialog");
-  bindTooltips(dialog);
-  let initialized = false;
-  let run;
   document.addEventListener("click", event => {
     if (!actions.contains(event.target)) actions.open = false;
   });
   actions.onkeydown = event => {
     if (event.key === "Escape") actions.open = false;
   };
-  $("#open-replay").onclick = () => {
+  for (const command of ["replay", "dedup"]) {
+    bindAction(command, actions, currentRun);
+  }
+}
+
+function bindAction(command, actions, currentRun) {
+  const dialog = $(`#${command}-dialog`);
+  bindTooltips(dialog);
+  const replay = command === "replay";
+  const form = $(`#${command}-form`);
+  let initialized = false;
+  let run;
+  $(`#open-${command}`).onclick = () => {
     actions.open = false;
     run = currentRun();
     if (!run || run.state !== "COMPLETED") return;
-    const form = $("#replay-form");
     form.reset();
-    const { force, reextract } = form.elements;
-    force.disabled = false;
-    let previousForce = force.checked;
-    reextract.onchange = () => {
-      if (reextract.checked) previousForce = force.checked;
-      force.checked = reextract.checked || previousForce;
-      force.disabled = reextract.checked;
-    };
-    form.elements.prompt.value = run.prompt;
-    $("#replay-source").textContent = [when(run.started), run.task_id, run.pages + " pages"].join(" · ");
+    if (replay) {
+      syncForce(form);
+      form.elements.prompt.value = run.prompt;
+    }
+    $(`#${command}-source`).textContent = [when(run.started), run.task_id, run.pages + " pages"].join(" · ");
     openDialog(dialog);
     if (initialized) {
       form.elements["log-level"].dispatchEvent(new Event("change"));
@@ -87,21 +89,36 @@ export function bindReplay(currentRun) {
       return;
     }
     initialized = true;
-    bindForm("#replay-form", async (form, _, message) => {
+    bindForm(`#${command}-form`, async (form, _, message) => {
       const { data, token } = await crawlOptions();
       const level = form.elements["log-level"];
       level.replaceChildren(new Option("Default", ""), ...data.choices["log-level"].map(value => new Option(value)));
       bindSelect(level);
-      form.elements["analyzer-max-chars"].placeholder = data.analyzer_chars;
+      if (replay) form.elements["analyzer-max-chars"].placeholder = data.analyzer_chars;
       message("");
       return async fields => {
         const options = Object.fromEntries(fields);
         options.task = run.task_id;
-        options.dedup = fields.has("dedup") ? "on" : "off";
-        await replayJob(token, options);
+        if (replay) {
+          options.dedup = fields.has("dedup") ? "on" : "off";
+        } else {
+          options.goal = run.goal_id;
+        }
+        await runAction(command, token, options);
         dialog.close();
         location.hash = "#/jobs";
       };
     });
+  };
+}
+
+function syncForce(form) {
+  const { force, reextract } = form.elements;
+  force.disabled = false;
+  let previousForce = force.checked;
+  reextract.onchange = () => {
+    if (reextract.checked) previousForce = force.checked;
+    force.checked = reextract.checked || previousForce;
+    force.disabled = reextract.checked;
   };
 }

@@ -1,5 +1,5 @@
 import { fetchRun, fetchRuns } from "./api.js";
-import { bindReplay, bindRuns, renderRuns } from "./runs.js";
+import { bindActions, bindRuns, renderRuns } from "./runs.js";
 import { bindFilters, renderChips, showGoal } from "./filters.js";
 import { renderCards, showMessage } from "./cards.js";
 import { createComparison } from "./comparison.js";
@@ -54,10 +54,10 @@ export async function initDashboard() {
   }
 
   bindRuns(refreshRuns);
-  bindReplay(() => {
+  bindActions(() => {
     if (request || filters.hidden) return;
     const run = runs.find(run => run.run === current);
-    return run && { ...run, prompt: state.goal?.prompt ?? run.prompt };
+    return run && { ...run, ...state.goal };
   });
   bindFilters(update);
   let refreshId = 0;

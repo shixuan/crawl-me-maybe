@@ -46,6 +46,14 @@ def read_progress(run_dir: Path, task_id: str) -> dict[str, Any]:
     }
 
 
+def goal_prompt(run_dir: Path, goal_id: str) -> str:
+    with closing(connect(run_dir / "db" / "crawl.db")) as con:
+        row = con.execute("SELECT prompt FROM goals WHERE goal_id = ?", (goal_id,)).fetchone()
+    if row is None:
+        raise ValueError("Choose a saved goal from this run.")
+    return row[0]
+
+
 def replay_progress(run_dir: Path, goal_id: str, start: datetime, end: datetime) -> dict[str, int]:
     """Only count analyses written in this replay, excluding the original crawl."""
     try:

@@ -176,19 +176,22 @@ test('job results open the requested task and replay goal', async t => {
   assert.match(get('#cards').children[0].innerHTML, /href="replayed"/);
 });
 
-test('replay opens with the selected goal', async t => {
-  const goals = [{goal_id: 'g', prompt: 'Original'}, {goal_id: 'other', prompt: 'Other'}];
-  const {get, requests} = await page(t, data([], {goals}));
-  get('#goal').value = 'other';
-  const switching = get('#goal').onchange();
-  requests[0].resolve(data([], {goals, goal_id: 'other'}));
-  await switching;
+for (const action of ['replay', 'dedup']) {
+  test(`${action} opens with the selected goal`, async t => {
+    const goals = [{goal_id: 'g', prompt: 'Original'}, {goal_id: 'other', prompt: 'Other'}];
+    const {get, requests} = await page(t, data([], {goals}));
+    get('#goal').value = 'other';
+    const switching = get('#goal').onchange();
+    requests[0].resolve(data([], {goals, goal_id: 'other'}));
+    await switching;
 
-  const form = get('#replay-form');
-  form.reset = () => {};
-  form.elements = {prompt: {}, force: {}, reextract: {}};
-  form.querySelector = () => ({classList: {toggle() {}}});
-  get('#open-replay').onclick();
-  requests[1].reject(new Error('offline'));
-  assert.equal(form.elements.prompt.value, 'Other');
-});
+    const form = get(`#${action}-form`);
+    form.reset = () => {};
+    form.elements = action === 'replay' ? {prompt: {}, force: {}, reextract: {}} : {};
+    form.querySelector = () => ({classList: {toggle() {}}});
+    get(`#open-${action}`).onclick();
+    requests[1].reject(new Error('offline'));
+    assert.ok(get(`#${action}-dialog`).open);
+    if (action === 'replay') assert.equal(form.elements.prompt.value, 'Other');
+  });
+}

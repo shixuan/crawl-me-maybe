@@ -108,6 +108,7 @@
         <summary class="action">actions</summary>
         <div class="select-menu">
           <button class="select-option" type="button" id="open-replay" aria-haspopup="dialog">replay</button>
+          <button class="select-option" type="button" id="open-dedup" aria-haspopup="dialog">dedup</button>
         </div>
       </details>
     </div>
@@ -368,7 +369,7 @@
 
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>
 
-<dialog id="replay-dialog" aria-labelledby="replay-title">
+<dialog class="run-action" id="replay-dialog" aria-labelledby="replay-title">
   <header>
     <h2 id="replay-title" class="card-title">replay</h2>
     <button type="button" class="info-button" aria-label="What is replay?" aria-describedby="replay-help"
@@ -394,6 +395,29 @@
     <footer>
       <span role="status">Loading…</span>
       <button type="submit" class="action" disabled>replay</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="run-action" id="dedup-dialog" aria-labelledby="dedup-title">
+  <header>
+    <h2 id="dedup-title" class="card-title">dedup</h2>
+    <button type="button" class="info-button" aria-label="What is dedup?" aria-describedby="dedup-help"
+            aria-controls="dedup-help" aria-expanded="false">?</button>
+    <div id="dedup-help" class="info-tip field-label" role="tooltip">Group duplicate items for the selected goal without fetching or analysing pages again.</div>
+    <form method="dialog"><button class="action" aria-label="Close">×</button></form>
+  </header>
+  <form id="dedup-form" class="settings" method="post">
+    <p id="dedup-source" class="hint"></p>
+    <fieldset disabled>
+      <div class="settings-grid">
+        <label>Token budget<input name="max-tokens" type="number" min="1" placeholder="Unlimited"></label>
+        <label>Log level<select name="log-level" id="dedup-level"></select></label>
+      </div>
+    </fieldset>
+    <footer>
+      <span role="status">Loading…</span>
+      <button type="submit" class="action" disabled>dedup</button>
     </footer>
   </form>
 </dialog>

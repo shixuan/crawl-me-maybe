@@ -161,19 +161,34 @@ def _session_args(data: dict) -> list[str]:
     return args
 
 
-def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
-    from crawlme.goals import Goal
+def _saved_run(data: dict, results: Path, fields: set[str]) -> dict:
     from dashboard.reader import list_runs
 
-    limits = ("limit", "max-tokens", "analyzer-max-chars")
-    switches = ("force", "reextract")
-    if not data.keys() <= {"task", "prompt", "dedup", "log-level", *limits, *switches}:
-        raise ValueError("Unknown replay option.")
+    if not data.keys() <= {"task", "log-level", "max-tokens", *fields}:
+        raise ValueError("Unknown run option.")
     if any(not isinstance(value, str) or "\0" in value for value in data.values()):
-        raise ValueError("Invalid replay option.")
+        raise ValueError("Invalid run option.")
     run = next((row for row in list_runs(results) if row["task_id"] == data.get("task")), None)
     if not run or run["state"] != "COMPLETED":
-        raise ValueError("Choose a completed run to replay.")
+        raise ValueError("Choose a completed run.")
+    return run
+
+
+def dedup_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
+    from dashboard.reader import goal_prompt
+
+    run = _saved_run(data, results, {"goal"})
+    goal = data.get("goal", run["goal_id"])
+    prompt = goal_prompt(results / run["run"], goal)
+    args = ["dedup", run["task_id"], f"--goal={goal}", f"--result-dir={results}"]
+    return args + _job_options(data), {**run, "goal_id": goal, "prompt": prompt}
+
+
+def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
+    from crawlme.goals import Goal
+
+    switches = ("force", "reextract")
+    run = _saved_run(data, results, {"prompt", "dedup", "limit", "analyzer-max-chars", *switches})
     args = ["replay", run["task_id"]]
     prompt = data.get("prompt", run["prompt"]).strip()
     if not prompt:
@@ -186,16 +201,21 @@ def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
             if data[flag] != "on":
                 raise ValueError(f"Invalid {flag} switch.")
             args.append(f"--{flag}")
-    for flag in (*limits, "dedup", "log-level"):
+    return args + _job_options(data, "limit", "analyzer-max-chars", "dedup"), run
+
+
+def _job_options(data: dict, *extra: str) -> list[str]:
+    args = []
+    for flag in ("max-tokens", "log-level", *extra):
         value = data.get(flag, "").strip()
         if not value:
             continue
-        if flag in limits and not (value.isascii() and value.isdecimal() and int(value) > 0):
+        if flag not in _CHOICES and not (value.isascii() and value.isdecimal() and int(value) > 0):
             raise ValueError(f"Enter a positive integer for {flag}.")
         if flag in _CHOICES and value not in _CHOICES[flag]:
             raise ValueError(f"Invalid {flag} option.")
         args.append(f"--{flag}={value}")
-    return args, run
+    return args
 
 
 def resume_arguments(data: dict, results: Path) -> tuple[list[str], dict]:

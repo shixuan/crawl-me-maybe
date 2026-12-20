@@ -80,13 +80,13 @@
 }
 
 #run-actions .select-menu { width: 132px; }
-#replay-dialog { width: min(40rem, 94vw); height: fit-content; overscroll-behavior: contain; }
-#replay-dialog header { position: relative; }
-#replay-dialog .info-button { margin-right: auto; }
-#replay-help { top: 100%; left: 0; right: auto; max-width: min(22rem, 100%); }
-#replay-dialog textarea { resize: vertical; line-height: 1.5; }
-#replay-dialog .check input { flex: none; }
-#replay-source { margin: 0; overflow-wrap: anywhere; }
+.run-action { width: min(40rem, 94vw); height: fit-content; overscroll-behavior: contain; }
+.run-action header { position: relative; }
+.run-action .info-button { margin-right: auto; }
+.run-action .info-tip { top: 100%; left: 0; right: auto; max-width: min(22rem, 100%); }
+.run-action textarea { resize: vertical; line-height: 1.5; }
+.run-action .check input { flex: none; }
+.run-action .hint { margin: 0; overflow-wrap: anywhere; }
 @media (min-width: 941px) {
   .current-run { display: contents; }
   #run-summary, #choose-run { display: none; }

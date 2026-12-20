@@ -126,21 +126,25 @@ export function initJobs() {
     current = job;
     const busy = job.state === "running" || job.state === "stopping";
     const replay = job.command === "replay";
+    const dedup = job.command === "dedup";
+    const action = dedup ? "Dedup" : replay ? "Replay" : null;
+    page.querySelector("#job-pages").parentElement.hidden = dedup;
+    page.querySelector("#job-tokens").parentElement.hidden = dedup;
     page.querySelector("#job-goal").textContent = job.prompt;
     page.querySelector("#job-pages-label").textContent = replay ? "Pages analysed" : "Pages fetched";
     page.querySelector("#job-tokens-label").textContent = replay ? "Analysis tokens" : "Tokens";
-    stop.textContent = replay ? "stop replay" : "stop crawl";
+    stop.textContent = action ? "stop " + job.command : "stop crawl";
     page.querySelector("#job-stats").hidden = !job.task_id;
     page.querySelector("#job-task").textContent = job.task_id || "";
     page.querySelector("#job-time").textContent = job.seconds == null ? "—" : elapsed(job.seconds);
     page.querySelector("#job-pages").textContent = (replay ? job.analyzed : job.pages_fetched)?.toLocaleString() ?? "—";
     page.querySelector("#job-tokens").textContent = job.tokens_used?.toLocaleString() ?? "—";
-    status.textContent = replay ? {
-      running: "Replaying saved pages…",
-      stopping: "Stopping replay…",
-      interrupted: "Replay stopped. Run replay again to process remaining pages.",
-      completed: "Replay finished.",
-      failed: "Replay failed. Check the output below.",
+    status.textContent = action ? {
+      running: dedup ? "Grouping duplicate items…" : "Replaying saved pages…",
+      stopping: `Stopping ${job.command}…`,
+      interrupted: dedup ? "Dedup stopped." : "Replay stopped. Run replay again to process remaining pages.",
+      completed: `${action} finished.`,
+      failed: `${action} failed. Check the output below.`,
     }[job.state] : {
       idle: "No jobs started from this dashboard yet.",
       running: {
@@ -158,7 +162,7 @@ export function initJobs() {
     stop.disabled = false;
     if (busy) resume.open = false;
     resume.hidden = busy;
-    results.hidden = busy || !job.task_id || (replay
+    results.hidden = busy || !job.task_id || (action
       ? job.state !== "completed"
       : !job.task_state || job.task_state === "CREATED");
     if (!results.hidden) {

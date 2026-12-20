@@ -153,6 +153,7 @@ class Handler(LocalHandler):
             "/api/jobs": "run",
             "/api/jobs/resume": "resume",
             "/api/jobs/replay": "replay",
+            "/api/jobs/dedup": "dedup",
             "/api/jobs/stop": "stop",
         }
         if self.path not in jobs and self.path != "/api/presets" and not self.path.startswith("/api/settings/"):

@@ -46,23 +46,24 @@ class Jobs:
         self._prompt = ""
         self._process: subprocess.Popen[str] | None = None
         self._task: tuple[str, Path] | None = None
-        self._replay: tuple[str, datetime] | None = None
+        self._action: tuple[str, str, datetime] | None = None
         self._finished: datetime | None = None
 
     def status(self) -> dict:
         with self._lock:
-            task, replay, finished = self._task, self._replay, self._finished
+            task, action, finished = self._task, self._action, self._finished
             status = {"id": self._id, "state": self._state, "prompt": self._prompt, "lines": list(self._lines)}
         if task:
             from dashboard.reader import read_progress, replay_progress
 
             task_id, folder = task
             status["task_id"] = task_id
-            if replay:
-                goal_id, start = replay
+            if action:
+                command, goal_id, start = action
                 end = finished or datetime.now(timezone.utc)
-                status.update(command="replay", goal_id=goal_id, seconds=max(0, int((end - start).total_seconds())))
-                status.update(replay_progress(folder, goal_id, start, end))
+                status.update(command=command, goal_id=goal_id, seconds=max(0, int((end - start).total_seconds())))
+                if command == "replay":
+                    status.update(replay_progress(folder, goal_id, start, end))
             else:
                 status["task_state"] = "CREATED"
                 status.update(read_progress(folder, task_id))
@@ -77,7 +78,7 @@ class Jobs:
             self._state = "stopping"
 
     def start(self, data: dict, results: Path, *, command: str = "run") -> None:
-        from dashboard.crawls import arguments, replay_arguments, resume_arguments
+        from dashboard.crawls import arguments, dedup_arguments, replay_arguments, resume_arguments
 
         keys = {settings.read().get("llm_api_key"), os.getenv("LLM_API_KEY")}
         secrets = tuple(key for key in keys if key)
@@ -86,15 +87,15 @@ class Jobs:
                 raise BusyError("A job is already running. Open jobs to follow it.")
             root = results.resolve()
             env = {**os.environ, "FORCE_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
-            replay = None
-            if command in {"resume", "replay"}:
+            action = None
+            saved = {"resume": resume_arguments, "replay": replay_arguments, "dedup": dedup_arguments}
+            if command in saved:
+                args, run = saved[command](data, root)
                 if command == "replay":
-                    args, run = replay_arguments(data, root)
                     # Replay reads its results directory through Settings.
                     env["RESULT_DIR"] = str(root)
-                    replay = (run["goal_id"], datetime.now(timezone.utc))
-                else:
-                    args, run = resume_arguments(data, root)
+                if command != "resume":
+                    action = (command, run["goal_id"], datetime.now(timezone.utc))
                 prompt = run["prompt"]
                 task = (run["task_id"], root / run["run"])
             elif command == "run":
@@ -121,7 +122,7 @@ class Jobs:
             self._prompt = prompt
             self._process = process
             self._task = task
-            self._replay = replay
+            self._action = action
             self._finished = None
             self._state = "running"
             Thread(
