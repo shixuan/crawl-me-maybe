@@ -149,7 +149,12 @@ class Handler(LocalHandler):
             self._json({"error": str(error)}, 400)
 
     def do_POST(self) -> None:
-        jobs = {"/api/jobs", "/api/jobs/resume", "/api/jobs/stop"}
+        jobs = {
+            "/api/jobs": "run",
+            "/api/jobs/resume": "resume",
+            "/api/jobs/replay": "replay",
+            "/api/jobs/stop": "stop",
+        }
         if self.path not in jobs and self.path != "/api/presets" and not self.path.startswith("/api/settings/"):
             self._json({"error": "no such endpoint"}, 404)
             return
@@ -186,7 +191,7 @@ class Handler(LocalHandler):
                         raise ValueError("Missing job ID.")
                     self.jobs.stop(data["id"])
                 else:
-                    self.jobs.start(data, self.results_dir, resume=self.path == "/api/jobs/resume")
+                    self.jobs.start(data, self.results_dir, command=jobs[self.path])
             except BusyError as error:
                 self._json({"error": str(error)}, 409)
             except ValueError as error:

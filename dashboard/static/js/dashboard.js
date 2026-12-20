@@ -1,5 +1,5 @@
 import { fetchRun, fetchRuns } from "./api.js";
-import { bindRuns, renderRuns } from "./runs.js";
+import { bindReplay, bindRuns, renderRuns } from "./runs.js";
 import { bindFilters, renderChips, showGoal } from "./filters.js";
 import { renderCards, showMessage } from "./cards.js";
 import { createComparison } from "./comparison.js";
@@ -54,9 +54,14 @@ export async function initDashboard() {
   }
 
   bindRuns(refreshRuns);
+  bindReplay(() => {
+    if (request || filters.hidden) return;
+    const run = runs.find(run => run.run === current);
+    return run && { ...run, prompt: state.goal?.prompt ?? run.prompt };
+  });
   bindFilters(update);
   let refreshId = 0;
-  async function refresh(taskId) {
+  async function refresh(taskId, goalId) {
     const id = ++refreshId;
     let latest;
     try {
@@ -75,7 +80,7 @@ export async function initDashboard() {
     document.querySelector("#no-runs").hidden = !!runs.length;
     if (taskId) {
       const target = runs.find(run => run.task_id === taskId);
-      if (target) return loadRun(target.run);
+      if (target) return loadRun(target.run, goalId);
       if (runs.length) showMessage("This task has no saved results.");
       return;
     }
@@ -92,7 +97,8 @@ export async function initDashboard() {
 
   function openResults() {
     const query = globalThis.location?.hash.split("?")[1];
-    return refresh(new URLSearchParams(query).get("task"));
+    const params = new URLSearchParams(query);
+    return refresh(params.get("task"), params.get("goal"));
   }
   const page = document.querySelector('[data-page="dashboard"]');
   document.addEventListener("crawl-finished", () => {

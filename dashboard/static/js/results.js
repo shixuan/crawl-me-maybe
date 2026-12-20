@@ -7,6 +7,7 @@ export function resultState(data, previous) {
   const field = previous?.hasField;
   const valid = field === ANY_FIELD ? data.fields.length > 0 : data.fields.includes(field);
   return {
+    goal: data.goals?.find(goal => goal.goal_id === data.goal_id),
     rows: data.rows,
     groups: data.groups || [],
     classifications: data.classifications || [],

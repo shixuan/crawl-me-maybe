@@ -3,7 +3,9 @@
   .rail { position: static; }
   .rail .rail-card { display: none; }
   .current-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-  #run-summary { font: 700 14px/1.5 var(--rounded); }
+  #run-actions { position: relative; grid-column: 2; }
+  #choose-run { justify-self: start; }
+  #run-summary { grid-column: 1 / -1; font: 700 14px/1.5 var(--rounded); }
   .field { min-height: 40px; }
   .field input { width: 19px; height: 19px; }
 

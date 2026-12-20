@@ -9,6 +9,7 @@ import subprocess
 import sys
 from collections import deque
 from contextlib import ExitStack
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock, Thread
@@ -45,17 +46,26 @@ class Jobs:
         self._prompt = ""
         self._process: subprocess.Popen[str] | None = None
         self._task: tuple[str, Path] | None = None
+        self._replay: tuple[str, datetime] | None = None
+        self._finished: datetime | None = None
 
     def status(self) -> dict:
         with self._lock:
-            task = self._task
+            task, replay, finished = self._task, self._replay, self._finished
             status = {"id": self._id, "state": self._state, "prompt": self._prompt, "lines": list(self._lines)}
         if task:
-            from dashboard.reader import read_progress
+            from dashboard.reader import read_progress, replay_progress
 
             task_id, folder = task
-            status.update(task_id=task_id, task_state="CREATED")
-            status.update(read_progress(folder, task_id))
+            status["task_id"] = task_id
+            if replay:
+                goal_id, start = replay
+                end = finished or datetime.now(timezone.utc)
+                status.update(command="replay", goal_id=goal_id, seconds=max(0, int((end - start).total_seconds())))
+                status.update(replay_progress(folder, goal_id, start, end))
+            else:
+                status["task_state"] = "CREATED"
+                status.update(read_progress(folder, task_id))
         return status
 
     def stop(self, job_id: int) -> None:
@@ -66,30 +76,40 @@ class Jobs:
             self._process.send_signal(signal.SIGINT)
             self._state = "stopping"
 
-    def start(self, data: dict, results: Path, *, resume: bool = False) -> None:
-        from dashboard.crawls import arguments, resume_arguments
+    def start(self, data: dict, results: Path, *, command: str = "run") -> None:
+        from dashboard.crawls import arguments, replay_arguments, resume_arguments
 
         keys = {settings.read().get("llm_api_key"), os.getenv("LLM_API_KEY")}
         secrets = tuple(key for key in keys if key)
         with self._lock, ExitStack() as resources:
             if self._process is not None:
-                raise BusyError("A crawl is already running. Open jobs to follow it.")
+                raise BusyError("A job is already running. Open jobs to follow it.")
             root = results.resolve()
-            if resume:
-                args, run = resume_arguments(data, root)
+            env = {**os.environ, "FORCE_COLOR": "1", "PYTHONIOENCODING": "utf-8"}
+            replay = None
+            if command in {"resume", "replay"}:
+                if command == "replay":
+                    args, run = replay_arguments(data, root)
+                    # Replay reads its results directory through Settings.
+                    env["RESULT_DIR"] = str(root)
+                    replay = (run["goal_id"], datetime.now(timezone.utc))
+                else:
+                    args, run = resume_arguments(data, root)
                 prompt = run["prompt"]
                 task = (run["task_id"], root / run["run"])
-            else:
+            elif command == "run":
                 seed_path = None
                 if "seed-file" in data:
                     seed_path = Path(resources.enter_context(TemporaryDirectory())) / "seeds.json"
                 args = arguments(data, root, seed_path)
                 prompt = data["prompt"]
                 task = None
+            else:
+                raise ValueError("Unknown job command.")
             process = subprocess.Popen(  # noqa: S603
                 [sys.executable, "-u", "-c", "from crawlme.cli import main; main()", *args],
                 cwd=ROOT,
-                env={**os.environ, "FORCE_COLOR": "1", "PYTHONIOENCODING": "utf-8"},
+                env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
@@ -101,6 +121,8 @@ class Jobs:
             self._prompt = prompt
             self._process = process
             self._task = task
+            self._replay = replay
+            self._finished = None
             self._state = "running"
             Thread(
                 target=self._watch,
@@ -132,4 +154,5 @@ class Jobs:
         finally:
             with self._lock:
                 self._process = None
+                self._finished = datetime.now(timezone.utc)
                 self._state = state

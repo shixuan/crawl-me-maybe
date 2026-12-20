@@ -88,3 +88,7 @@ export function resumeOptions() {
 export function resumeJob(token, data) {
   return post("/api/jobs/resume", token, data);
 }
+
+export function replayJob(token, data) {
+  return post("/api/jobs/replay", token, data);
+}

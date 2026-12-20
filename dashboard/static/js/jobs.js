@@ -116,7 +116,7 @@ export function initJobs() {
   const stop = page.querySelector("#stop-job");
   const results = page.querySelector("#job-results");
   const resume = page.querySelector("#resume-panel");
-  const showLog = bindLog(page, "Crawl output", { color: true });
+  const showLog = bindLog(page, "Job output", { color: true });
   let timer;
   let sequence = 0;
   let lastFinished;
@@ -125,14 +125,24 @@ export function initJobs() {
   function render(job) {
     current = job;
     const busy = job.state === "running" || job.state === "stopping";
+    const replay = job.command === "replay";
     page.querySelector("#job-goal").textContent = job.prompt;
+    page.querySelector("#job-pages-label").textContent = replay ? "Pages analysed" : "Pages fetched";
+    page.querySelector("#job-tokens-label").textContent = replay ? "Analysis tokens" : "Tokens";
+    stop.textContent = replay ? "stop replay" : "stop crawl";
     page.querySelector("#job-stats").hidden = !job.task_id;
     page.querySelector("#job-task").textContent = job.task_id || "";
     page.querySelector("#job-time").textContent = job.seconds == null ? "—" : elapsed(job.seconds);
-    page.querySelector("#job-pages").textContent = job.pages_fetched?.toLocaleString() ?? "—";
+    page.querySelector("#job-pages").textContent = (replay ? job.analyzed : job.pages_fetched)?.toLocaleString() ?? "—";
     page.querySelector("#job-tokens").textContent = job.tokens_used?.toLocaleString() ?? "—";
-    status.textContent = {
-      idle: "No crawls started from this dashboard yet.",
+    status.textContent = replay ? {
+      running: "Replaying saved pages…",
+      stopping: "Stopping replay…",
+      interrupted: "Replay stopped. Run replay again to process remaining pages.",
+      completed: "Replay finished.",
+      failed: "Replay failed. Check the output below.",
+    }[job.state] : {
+      idle: "No jobs started from this dashboard yet.",
       running: {
         CREATED: "Preparing the crawl. Stopping before the first checkpoint may require a new crawl.",
         RUNNING: "Crawling…",
@@ -148,8 +158,14 @@ export function initJobs() {
     stop.disabled = false;
     if (busy) resume.open = false;
     resume.hidden = busy;
-    results.hidden = busy || !job.task_id || !job.task_state || job.task_state === "CREATED";
-    if (!results.hidden) results.href = "#/dashboard?task=" + encodeURIComponent(job.task_id);
+    results.hidden = busy || !job.task_id || (replay
+      ? job.state !== "completed"
+      : !job.task_state || job.task_state === "CREATED");
+    if (!results.hidden) {
+      const query = new URLSearchParams({ task: job.task_id });
+      if (job.goal_id) query.set("goal", job.goal_id);
+      results.href = "#/dashboard?" + query;
+    }
     showLog(job.lines);
     if (busy) {
       timer = setTimeout(refresh, 2000);

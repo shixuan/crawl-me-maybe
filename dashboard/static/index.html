@@ -104,6 +104,12 @@
     <div class="card current-run">
       <div id="run-summary" aria-live="polite"></div>
       <button id="choose-run" class="action" type="button" aria-haspopup="dialog" aria-controls="run-dialog">runs</button>
+      <details class="dropdown" id="run-actions" hidden>
+        <summary class="action">actions</summary>
+        <div class="select-menu">
+          <button class="select-option" type="button" id="open-replay" aria-haspopup="dialog">replay</button>
+        </div>
+      </details>
     </div>
     <div class="card rail-card">
       <header>
@@ -254,8 +260,8 @@
     <dl id="job-stats" hidden>
       <div><dt>Task ID</dt><dd id="job-task"></dd></div>
       <div><dt>Elapsed</dt><dd id="job-time"></dd></div>
-      <div><dt>Pages fetched</dt><dd id="job-pages"></dd></div>
-      <div><dt>Tokens</dt><dd id="job-tokens"></dd></div>
+      <div><dt id="job-pages-label">Pages fetched</dt><dd id="job-pages"></dd></div>
+      <div><dt id="job-tokens-label">Tokens</dt><dd id="job-tokens"></dd></div>
     </dl>
     <p role="status">Loading…</p>
     <div class="job-actions">
@@ -361,6 +367,36 @@
 </main>
 
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>
+
+<dialog id="replay-dialog" aria-labelledby="replay-title">
+  <header>
+    <h2 id="replay-title" class="card-title">replay</h2>
+    <button type="button" class="info-button" aria-label="What is replay?" aria-describedby="replay-help"
+            aria-controls="replay-help" aria-expanded="false">?</button>
+    <div id="replay-help" class="info-tip field-label" role="tooltip">Re-analyse saved pages with the same or a different goal, without fetching them again.</div>
+    <form method="dialog"><button class="action" aria-label="Close">×</button></form>
+  </header>
+  <form id="replay-form" class="settings" method="post">
+    <p id="replay-source" class="hint"></p>
+    <fieldset disabled>
+      <label>Goal<textarea name="prompt" required rows="3"></textarea></label>
+      <p class="hint">Change the prompt to keep the new results separate.</p>
+      <label class="check"><input name="reextract" type="checkbox"> Replace stored page text by re-extracting saved HTML</label>
+      <label class="check"><input name="force" type="checkbox" checked> Re-analyse pages with existing results</label>
+      <label class="check"><input name="dedup" type="checkbox" checked> Dedup after analysis</label>
+      <div class="settings-grid">
+        <label>Page limit<input name="limit" type="number" min="1" placeholder="All pages"></label>
+        <label>Token budget<input name="max-tokens" type="number" min="1" placeholder="Unlimited"></label>
+        <label>Characters per page<input name="analyzer-max-chars" type="number" min="1"></label>
+        <label>Log level<select name="log-level" id="replay-level"></select></label>
+      </div>
+    </fieldset>
+    <footer>
+      <span role="status">Loading…</span>
+      <button type="submit" class="action" disabled>replay</button>
+    </footer>
+  </form>
+</dialog>
 
 <dialog id="compare-dialog" aria-labelledby="compare-title">
   <header><h2 id="compare-title" class="card-title">compare with</h2>

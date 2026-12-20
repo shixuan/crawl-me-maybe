@@ -47,7 +47,7 @@ function fillFieldSelect(sel, leading, fields, current) {
 }
 
 export function showGoal(data, state, chooseGoal) {
-  const goal = data.goals.find(g => g.goal_id === data.goal_id);
+  const { goal } = state;
   $("#goal-prompt").textContent = goal?.prompt || "";
   $("#goal-block").hidden = !goal?.prompt;
   $("#during").closest(".field").hidden = !state.timeEnabled;

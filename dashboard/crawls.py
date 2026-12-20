@@ -161,6 +161,43 @@ def _session_args(data: dict) -> list[str]:
     return args
 
 
+def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
+    from crawlme.goals import Goal
+    from dashboard.reader import list_runs
+
+    limits = ("limit", "max-tokens", "analyzer-max-chars")
+    switches = ("force", "reextract")
+    if not data.keys() <= {"task", "prompt", "dedup", "log-level", *limits, *switches}:
+        raise ValueError("Unknown replay option.")
+    if any(not isinstance(value, str) or "\0" in value for value in data.values()):
+        raise ValueError("Invalid replay option.")
+    run = next((row for row in list_runs(results) if row["task_id"] == data.get("task")), None)
+    if not run or run["state"] != "COMPLETED":
+        raise ValueError("Choose a completed run to replay.")
+    args = ["replay", run["task_id"]]
+    prompt = data.get("prompt", run["prompt"]).strip()
+    if not prompt:
+        raise ValueError("Enter a goal.")
+    if prompt != run["prompt"].strip():
+        args.append(f"--prompt={prompt}")
+        run = {**run, "prompt": prompt, "goal_id": Goal(prompt=prompt).goal_id}
+    for flag in switches:
+        if flag in data:
+            if data[flag] != "on":
+                raise ValueError(f"Invalid {flag} switch.")
+            args.append(f"--{flag}")
+    for flag in (*limits, "dedup", "log-level"):
+        value = data.get(flag, "").strip()
+        if not value:
+            continue
+        if flag in limits and not (value.isascii() and value.isdecimal() and int(value) > 0):
+            raise ValueError(f"Enter a positive integer for {flag}.")
+        if flag in _CHOICES and value not in _CHOICES[flag]:
+            raise ValueError(f"Invalid {flag} option.")
+        args.append(f"--{flag}={value}")
+    return args, run
+
+
 def resume_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
     from dashboard.reader import list_runs
 

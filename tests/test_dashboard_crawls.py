@@ -4,17 +4,19 @@ import json
 import signal
 import sqlite3
 from contextlib import closing
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import pytest
 
 from crawlme.checkpoint import VERSION
 from crawlme.config import DEFAULTS, Settings, preset
+from crawlme.goals import Goal
 from crawlme.persist import Lock
 from crawlme.persist.storage import DDL
-from dashboard.crawls import arguments, manage_preset, options, resume_arguments
+from dashboard.crawls import arguments, manage_preset, options, replay_arguments, resume_arguments
 from dashboard.jobs import BusyError, Jobs
-from dashboard.reader import list_runs, read_progress
+from dashboard.reader import list_runs, read_progress, replay_progress
 from scripts.wizard import session
 
 
@@ -313,3 +315,60 @@ def test_job_identity(tmp_path):
             read.assert_called_once_with(tmp_path / "chosen", "abc")
         assert status["task_id"] == "abc"
         assert status["lines"] == ["hello"]
+
+
+def test_replay_options(tmp_path):
+    run = {"task_id": "abc", "state": "COMPLETED", "goal_id": "original", "prompt": "news"}
+    with patch("dashboard.reader.list_runs", return_value=[run]):
+        args, original = replay_arguments({"task": "abc", "prompt": "news"}, tmp_path)
+        assert args == ["replay", "abc"]
+        assert original["goal_id"] == "original"
+        options = {
+            "task": "abc",
+            "prompt": "--new goal",
+            "force": "on",
+            "reextract": "on",
+            "dedup": "off",
+            "limit": "10",
+            "max-tokens": "500",
+            "analyzer-max-chars": "1200",
+            "log-level": "INFO",
+        }
+        args, replay = replay_arguments(options, tmp_path)
+        assert replay["goal_id"] == Goal(prompt="--new goal").goal_id
+        assert run["prompt"] == "news"
+        assert set(args[2:]) == {
+            "--prompt=--new goal",
+            "--force",
+            "--reextract",
+            "--dedup=off",
+            "--limit=10",
+            "--max-tokens=500",
+            "--analyzer-max-chars=1200",
+            "--log-level=INFO",
+        }
+        for invalid in ({"task": "missing"}, {"limit": "-1"}, {"result-dir": ".."}, {"dedup": "yes"}):
+            with pytest.raises(ValueError):
+                replay_arguments({**options, **invalid}, tmp_path)
+        run["state"] = "RUNNING"
+        with pytest.raises(ValueError, match="completed"):
+            replay_arguments(options, tmp_path)
+
+
+def test_replay_stats(tmp_path):
+    db = tmp_path / "db" / "crawl.db"
+    db.parent.mkdir()
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.executemany(
+            "INSERT INTO page_analyses(analysis_id, goal_id, tokens_used, analyzed_at) VALUES (?, ?, ?, ?)",
+            [
+                ("old", "a", 50, "2026-01-01T10:00:00Z"),
+                ("new", "a", 22, "2026-01-01T11:01:00Z"),
+                ("other", "b", 30, "2026-01-01T11:02:00Z"),
+                ("later", "a", 12, "2026-01-01T12:15:00Z"),
+            ],
+        )
+        con.commit()
+    start = datetime(2026, 1, 1, 11, tzinfo=timezone.utc)
+    assert replay_progress(tmp_path, "a", start, start.replace(hour=12)) == {"analyzed": 1, "tokens_used": 22}

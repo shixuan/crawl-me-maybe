@@ -46,6 +46,20 @@ def read_progress(run_dir: Path, task_id: str) -> dict[str, Any]:
     }
 
 
+def replay_progress(run_dir: Path, goal_id: str, start: datetime, end: datetime) -> dict[str, int]:
+    """Only count analyses written in this replay, excluding the original crawl."""
+    try:
+        with closing(connect(run_dir / "db" / "crawl.db")) as con:
+            row = con.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_used), 0) FROM page_analyses "
+                "WHERE goal_id = ? AND analyzed_at BETWEEN ? AND ?",
+                (goal_id, start.isoformat(), end.isoformat()),
+            ).fetchone()
+    except sqlite3.Error:
+        return {}
+    return {"analyzed": row[0], "tokens_used": row[1]}
+
+
 def _resume_sessions(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> list[dict[str, Any]] | None:
     """None means unavailable. An empty list is a resumable task without saved logins."""
     from crawlme.checkpoint import decode_checkpoint
@@ -85,6 +99,7 @@ def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[s
             run = {
                 "run": db.parent.parent.name,
                 "task_id": task["task_id"],
+                "goal_id": task["goal_id"],
                 "started": task["start_at"],
                 "prompt": goal["prompt"] if goal else "",
             }
