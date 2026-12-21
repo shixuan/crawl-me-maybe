@@ -372,6 +372,22 @@ async def test_filter_latest_verdict(tmp_path):
         await storage.close()
 
 
+async def test_grouping_policy():
+    goal = Goal(prompt="papers", extraction_spec={"fields": {"author": "writer"}})
+    rows = [{"analysis_id": "a"}, {"analysis_id": "b"}]
+    client = client_response([], singletons=["1", "2"])
+    grouper = Grouper(client, max_chars=10000)
+    await grouper.group(goal, rows)
+    strict = client.chat.call_args.kwargs["system"]
+    rule = "One result per author"
+    goal.extraction_spec["grouping"] = rule
+    await grouper.group(goal, rows)
+    grouped = client.chat.call_args.kwargs["system"]
+    assert "spec.grouping" in grouped and "spec.grouping" not in strict
+    assert "Do not broaden" in strict and "Do not broaden" not in grouped
+    assert json.loads(client.chat.call_args.args[0])["spec"]["grouping"] == rule
+
+
 async def test_compact_input_boundary():
     from crawlme import prompts
 
@@ -383,7 +399,7 @@ async def test_compact_input_boundary():
         "results": [{"summary": "A café offer", "ref": "1"}, {"ref": "2"}],
     }
     compact = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    limit = len(compact) + len(prompts.DEDUP_SYSTEM)
+    limit = len(compact) + len(prompts.dedup_system(goal))
     client = client_response([], singletons=["1", "2"])
     await Grouper(client, max_chars=limit).group(goal, rows)
     assert client.chat.call_args.args[0] == compact

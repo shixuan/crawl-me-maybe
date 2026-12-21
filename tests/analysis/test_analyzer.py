@@ -294,6 +294,14 @@ def test_keeps_descriptive_field_value():
     assert kept["variant"].value == "no-sugar option"
 
 
+def test_grouping_input():
+    rule = "Group reports of the same incident."
+    goal = Goal(prompt="news", extraction_spec={"fields": {}, "grouping": rule})
+    prompt = analysis_input(goal, _page(), "body", 3000)
+    assert rule in prompt
+    assert "## Extract" not in prompt
+
+
 def test_window_told() -> None:
     """It judges relevance against the statement, which is the user's
     wording and need not match the window being enforced."""

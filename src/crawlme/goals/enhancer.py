@@ -12,7 +12,7 @@ from typing import Any
 
 from crawlme import prompts
 from crawlme.config import Settings
-from crawlme.goals import Goal
+from crawlme.goals import Goal, spec_grouping
 from crawlme.llm import Client, Stage, TokenBudget, parse_json_response
 from crawlme.logging.progress import activity
 
@@ -40,8 +40,6 @@ class EnhancedGoal:
     statement: str
     keywords: list[str]
     since: datetime.datetime | None
-    # None means this goal asks to find pages, not to collect fields out
-    # of them, and the analyzer keeps its existing shape.
     extraction_spec: dict[str, Any] | None = None
     time_policy: str | None = None
 
@@ -129,12 +127,13 @@ class GoalEnhancer:
         return statement, keywords, since, spec, policy or None
 
     def _parse_spec(self, raw: object) -> dict[str, Any] | None:
-        """Validate snake_case field names and the optional time-field declaration."""
+        """Validate fields and optional grouping and time declarations."""
         if not isinstance(raw, dict):
             return None
+        grouping = spec_grouping(raw)
         fields = raw.get("fields")
         if not isinstance(fields, dict):
-            return None
+            fields = {}
         clean: dict[str, str] = {}
         for name, desc in fields.items():
             if not isinstance(name, str) or not isinstance(desc, str):
@@ -145,9 +144,11 @@ class GoalEnhancer:
             clean[key] = desc.strip()[:_MAX_SPEC_DESC]
             if len(clean) >= _MAX_SPEC_FIELDS:
                 break
-        if not clean:
+        if not clean and not grouping:
             return None
         spec: dict[str, Any] = {"fields": clean}
+        if grouping:
+            spec["grouping"] = grouping
         # The time field must reference a validated field declaration.
         tf = raw.get("time_field")
         if isinstance(tf, dict):
