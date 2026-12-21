@@ -11,6 +11,7 @@ import datetime
 import pytest
 
 from crawlme.analysis import AnalysisError, Analyzer
+from crawlme.analysis.models import Evidence
 from crawlme.analysis.validator import _parse_extracted, validate_analysis
 from crawlme.digest import Page
 from crawlme.errors import Kind
@@ -271,14 +272,14 @@ async def test_spec_reworded():
 def test_explicit_negative_field(value, quote):
     goal = Goal(prompt="p", extraction_spec={"fields": {"purchase_required": "whether purchase is required"}})
     data = {"extracted": {"purchase_required": {"value": value, "evidence": quote}}}
-    assert _parse_extracted(data, _page(quote), goal)["purchase_required"].value == value
+    assert _parse_extracted(data, Evidence.from_page(_page(quote), 3000), goal)["purchase_required"].value == value
 
 
 def test_null_field_is_omitted():
     goal = Goal(prompt="p", extraction_spec={"fields": {"limited_edition": "whether it is limited"}})
     text = "Only $5.80 all month!"
     data = {"extracted": {"limited_edition": {"value": None, "evidence": text}}}
-    assert _parse_extracted(data, _page(text), goal) == {}
+    assert _parse_extracted(data, Evidence.from_page(_page(text), 3000), goal) == {}
 
 
 def test_keeps_descriptive_field_value():
@@ -287,7 +288,7 @@ def test_keeps_descriptive_field_value():
 
     kept = _parse_extracted(
         {"extracted": {"variant": {"value": "no-sugar option", "evidence": "a no-sugar option"}}},
-        page,
+        Evidence.from_page(page, 3000),
         goal,
     )
 
@@ -297,7 +298,7 @@ def test_keeps_descriptive_field_value():
 def test_grouping_input():
     rule = "Group reports of the same incident."
     goal = Goal(prompt="news", extraction_spec={"fields": {}, "grouping": rule})
-    prompt = analysis_input(goal, _page(), "body", 3000)
+    prompt = analysis_input(goal, Evidence.from_page(_page("body"), 3000))
     assert rule in prompt
     assert "## Extract" not in prompt
 
@@ -307,7 +308,7 @@ def test_window_told() -> None:
     wording and need not match the window being enforced."""
     goal = Goal(prompt="events this month")
     goal.since = datetime.datetime(2026, 8, 20, tzinfo=datetime.timezone.utc)
-    prompt = analysis_input(goal, _page(), "body", 3000)
+    prompt = analysis_input(goal, Evidence.from_page(_page("body"), 3000))
     assert "2026-08-20" in prompt
 
 
@@ -326,7 +327,7 @@ def test_dates_require_validated_evidence(evidence):
             "classification": "RELEVANT",
             "extracted": {"deadline": {"value": "August 16, 2027", "evidence": evidence}},
         },
-        _page(text),
+        Evidence.from_page(_page(text), 3000),
         goal,
         model="stub",
         tokens_used=0,
@@ -349,7 +350,7 @@ def test_time_policy_is_independent_of_requested_fields(policy):
             "classification": "RELEVANT",
             "time": {"status": "extracted", "ends_on": {"value": "2027-08-16", "evidence": text}},
         },
-        _page(text),
+        Evidence.from_page(_page(text), 3000),
         goal,
         model="stub",
         tokens_used=0,
@@ -372,7 +373,7 @@ def test_time_requires_date_inside_source_evidence(value, evidence):
                 "classification": "RELEVANT",
                 "time": {"status": "extracted", "ends_on": {"value": value, "evidence": evidence}},
             },
-            _page("Offer ends August 16, 2027."),
+            Evidence.from_page(_page("Offer ends August 16, 2027."), 3000),
             Goal(prompt="offers", time_policy="offer validity"),
             model="stub",
             tokens_used=0,
@@ -391,7 +392,7 @@ def test_inverted_time_window_rejected():
                     "ends_on": {"value": "2027-08-16", "evidence": text},
                 },
             },
-            _page(text),
+            Evidence.from_page(_page(text), 3000),
             Goal(prompt="offers", time_policy="offer validity"),
             model="stub",
             tokens_used=0,
@@ -420,7 +421,7 @@ def test_time_range_evidence(value, evidence, endpoint, expected):
             "classification": "RELEVANT",
             "time": {"status": "extracted", endpoint: {"value": value, "evidence": evidence}},
         },
-        page,
+        Evidence.from_page(page, 3000),
         Goal(prompt="offers", time_policy="offer validity"),
         model="stub",
         tokens_used=0,
@@ -437,7 +438,7 @@ def test_time_rejects_unsupported(value):
                 "classification": "RELEVANT",
                 "time": {"status": "extracted", "ends_on": {"value": value, "evidence": evidence}},
             },
-            _page(evidence),
+            Evidence.from_page(_page(evidence), 3000),
             Goal(prompt="offers", time_policy="offer validity"),
             model="stub",
             tokens_used=0,
@@ -600,3 +601,55 @@ async def test_missing_time_fails(truncated):
         await _analyzer(client).analyze(_page("May 12, 2027"), Goal(prompt="events", time_policy="event dates"))
     assert error.value.code == "invalid_dates"
     assert len(client.calls) == 2
+
+
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        (None, "missing evidence"),
+        ("text", "expected an evidence array"),
+        ([], "empty evidence array"),
+        ([" "], "quote 1 must be a nonempty string"),
+        (["Rust", "missing phrase"], "quote 2 not found in page content"),
+    ],
+)
+def test_evidence_diagnostics(value, reason, caplog):
+    items = [{"summary": "First", "evidence": ["Rust"]}, {"summary": "Second", "evidence": value}]
+    with pytest.raises(AnalysisError) as error:
+        validate_analysis(
+            {"classification": "RELEVANT", "items": items},
+            Evidence.from_page(_page(), 3000),
+            _goal(),
+            model="stub",
+            tokens_used=0,
+        )
+    assert error.value.code == "unsupported_evidence"
+    assert str(error.value) == f"item 2: {reason}"
+    record = caplog.records[-1]
+    assert record.file_only
+    assert f"url_key=k1 item=2 reason={reason}" in record.getMessage()
+    if isinstance(value, list) and value:
+        assert repr(value[-1]) in record.getMessage()
+
+
+def test_cited_evidence():
+    from crawlme.digest.models import PageSource
+
+    page = _page().model_copy(
+        update={
+            "sources": [
+                PageSource(url="https://example.org/a", text="Part one"),
+                PageSource(url="https://example.org/b", text="Part two"),
+            ]
+        }
+    )
+    item = {"summary": "Parts", "sources": ["2", "1"], "evidence": ["Part one"]}
+    data = {"classification": "RELEVANT", "items": [item]}
+    with pytest.raises(AnalysisError, match="no quote supports source 2"):
+        validate_analysis(data, Evidence.from_page(page, 3000), _goal(), model="stub", tokens_used=0)
+    item["evidence"] = ["Part two Part one"]
+    with pytest.raises(AnalysisError, match="quote 1 not found in cited sources"):
+        validate_analysis(data, Evidence.from_page(page, 3000), _goal(), model="stub", tokens_used=0)
+    item["evidence"] = ["PART  two", "Part one"]
+    result = validate_analysis(data, Evidence.from_page(page, 3000), _goal(), model="stub", tokens_used=0)
+    assert len(result.items) == 1

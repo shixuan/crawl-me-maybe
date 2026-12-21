@@ -4,11 +4,16 @@ from __future__ import annotations
 
 import datetime
 import logging
-import unicodedata
 from typing import Any, cast
 
-from crawlme.analysis.models import AnalysisResult, AnalyzerFeedback, Classification, ExtractedField, ResultItem
-from crawlme.digest import Page
+from crawlme.analysis.models import (
+    AnalysisResult,
+    AnalyzerFeedback,
+    Classification,
+    Evidence,
+    ExtractedField,
+    ResultItem,
+)
 from crawlme.digest.models import Source
 from crawlme.errors import Error, Kind
 from crawlme.goals import Goal, spec_fields, spec_time_field, spec_version
@@ -28,15 +33,7 @@ _MAX_TAGS = 8
 _VALID_CLASSIFICATIONS = frozenset(Classification.__args__)  # type: ignore[attr-defined]
 
 
-def page_text(page: Page) -> str:
-    return (page.plain_text or "").strip() or (page.markdown or "").strip()
-
-
-def _normalize(text: str) -> str:
-    return " ".join(text.split()).casefold()
-
-
-def _parse_extracted(data: dict[str, Any], page: Page, goal: Goal) -> dict[str, ExtractedField]:
+def _parse_extracted(data: dict[str, Any], page: Evidence, goal: Goal) -> dict[str, ExtractedField]:
     """Keep declared, nonempty fields whose evidence appears in normalized page text."""
     fields = spec_fields(goal.extraction_spec)
     if not fields:
@@ -44,7 +41,6 @@ def _parse_extracted(data: dict[str, Any], page: Page, goal: Goal) -> dict[str, 
     raw = data.get("extracted")
     if not isinstance(raw, dict):
         return {}
-    haystack = _normalize(page.plain_text or "")
     out: dict[str, ExtractedField] = {}
     for name in fields:
         entry = raw.get(name)
@@ -54,7 +50,7 @@ def _parse_extracted(data: dict[str, Any], page: Page, goal: Goal) -> dict[str, 
         evidence = str(entry.get("evidence", "")).strip()
         if not value or not evidence:
             continue
-        if _normalize(evidence) not in haystack:
+        if not page.contains(evidence):
             logger.debug("analysis.evidence_not_found url_key=%s field=%s", page.url_key, name)
             continue
         out[name] = ExtractedField(value=value, evidence=evidence)
@@ -74,56 +70,79 @@ def item_entries(data: dict[str, Any]) -> list[dict[str, Any]]:
     return entries
 
 
-def _parse_item(data: dict[str, Any], page: Page, goal: Goal) -> ResultItem:
-    summary = data.get("summary")
-    evidence = data.get("evidence")
-    sources = []
-    if page.sources:
-        refs = data.get("sources")
-        available = {str(i): source for i, source in enumerate(page.sources, 1)}
-        if (
-            not isinstance(refs, list)
-            or not refs
-            or any(not isinstance(ref, str) or ref not in available for ref in refs)
-            or len(set(refs)) != len(refs)
-        ):
-            raise AnalysisError(
-                f"item sources must be distinct string refs from {list(available)}; received {refs!r}",
-                code="invalid_sources",
-                details={"url_key": page.url_key, "summary": summary},
-            )
-        sources = [available[ref] for ref in refs]
-        page = page.model_copy(update={"plain_text": "\n\n".join(source.text for source in sources), "markdown": None})
-    elif data.get("sources"):
-        raise AnalysisError("source refs were not supplied for this page", code="invalid_sources")
-    if not isinstance(summary, str) or not summary.strip():
-        raise AnalysisError("each item requires a summary", code="missing_summary", details={"url_key": page.url_key})
+def _validate_evidence(evidence: object, page: Evidence, item: int, refs: list[str]) -> list[str]:
+    def invalid(reason: str, value: object) -> AnalysisError:
+        # Keep potentially private source text out of the terminal and error reports.
+        logger.warning(
+            "analysis.evidence url_key=%s item=%d reason=%s value=%.300r",
+            page.url_key,
+            item,
+            reason,
+            value,
+            extra={"file_only": True},
+        )
+        return AnalysisError(
+            f"item {item}: {reason}", code="unsupported_evidence", details={"url_key": page.url_key, "item": item}
+        )
+
+    if evidence is None:
+        raise invalid("missing evidence", evidence)
+    if not isinstance(evidence, list):
+        raise invalid("expected an evidence array", evidence)
+    if not evidence:
+        raise invalid("empty evidence array", evidence)
+
+    supported = set()
+    for index, quote in enumerate(evidence, 1):
+        if not isinstance(quote, str) or not quote.strip():
+            raise invalid(f"quote {index} must be a nonempty string", quote)
+        matches = page.matches(quote)
+        if not matches:
+            where = f"cited sources {refs}" if refs else "page content"
+            raise invalid(f"quote {index} not found in {where}", quote)
+        supported.update(matches)
+    for i, ref in enumerate(refs):
+        if i not in supported:
+            raise invalid(f"no quote supports source {ref}", evidence)
+    return evidence
+
+
+def item_evidence(data: dict[str, Any], page: Evidence) -> Evidence:
+    refs = data.get("sources")
+    if not page.sources:
+        if refs:
+            raise AnalysisError("source refs were not supplied for this page", code="invalid_sources")
+        return page
+    available = [str(i) for i in range(1, len(page.sources) + 1)]
     if (
-        not isinstance(evidence, list)
-        or not evidence
-        or any(
-            not isinstance(quote, str) or not quote.strip() or _normalize(quote) not in _normalize(page_text(page))
-            for quote in evidence
-        )
-        or (
-            sources
-            and any(not any(_normalize(quote) in _normalize(source.text) for source in sources) for quote in evidence)
-        )
+        not isinstance(refs, list)
+        or not refs
+        or any(not isinstance(ref, str) or ref not in available for ref in refs)
+        or len(set(refs)) != len(refs)
     ):
         raise AnalysisError(
-            "each item requires nonempty verbatim source evidence",
-            code="unsupported_evidence",
-            details={"url_key": page.url_key},
+            f"item sources must be distinct string refs from {available}; received {refs!r}",
+            code="invalid_sources",
+            details={"url_key": page.url_key, "summary": data.get("summary")},
         )
+    return page.for_sources(refs)
+
+
+def _parse_item(data: dict[str, Any], page: Evidence, goal: Goal, item: int) -> ResultItem:
+    summary = data.get("summary")
+    page = item_evidence(data, page)
+    if not isinstance(summary, str) or not summary.strip():
+        raise AnalysisError("each item requires a summary", code="missing_summary", details={"url_key": page.url_key})
+    evidence = _validate_evidence(data.get("evidence"), page, item, data.get("sources") or [])
     extracted = _parse_extracted(data, page, goal)
-    if any(not any(_normalize(quote) in _normalize(source.text) for quote in evidence) for source in sources):
-        raise AnalysisError("each cited source needs supporting item evidence", code="unsupported_evidence")
     dates = validate_time(data, page) if goal.time_policy else _dates_from(extracted, page, goal)
     return ResultItem(
         summary=summary.strip(),
         relevance_score=_clamp01(data.get("relevance_score")),
         evidence=evidence,
-        sources=[Source(url=source.url, author=source.author, published_at=source.published_at) for source in sources],
+        sources=[
+            Source(url=source.url, author=source.author, published_at=source.published_at) for source in page.sources
+        ],
         extracted=extracted,
         tags=_str_list(data.get("tags"), _MAX_TAGS),
         **dates,
@@ -132,7 +151,7 @@ def _parse_item(data: dict[str, Any], page: Page, goal: Goal) -> ResultItem:
 
 def validate_analysis(
     data: dict[str, Any],
-    page: Page,
+    page: Evidence,
     goal: Goal,
     *,
     model: str,
@@ -157,7 +176,7 @@ def validate_analysis(
     entries = item_entries(data)
     if page.sources and classification == "RELEVANT" and "items" not in data:
         raise AnalysisError("sourced pages require items with source refs", code="invalid_items")
-    items = [_parse_item(entry, page, goal) for entry in entries] if "items" in data else None
+    items = [_parse_item(entry, page, goal, i) for i, entry in enumerate(entries, 1)] if "items" in data else None
 
     return AnalysisResult(
         page_id=page.page_id,
@@ -190,7 +209,7 @@ def validate_analysis(
     )
 
 
-def validate_time(data: dict[str, Any], page: Page, *, issues: list[str] | None = None) -> dict[str, Any]:
+def validate_time(data: dict[str, Any], page: Evidence, *, issues: list[str] | None = None) -> dict[str, Any]:
     errors = issues if issues is not None else []
 
     def invalid(message: str) -> None:
@@ -218,7 +237,6 @@ def validate_time(data: dict[str, Any], page: Page, *, issues: list[str] | None 
         invalid("extracted time requires at least one supported endpoint")
         return {}
     dates = {}
-    text = _normalize(unicodedata.normalize("NFKC", page_text(page)))
     for endpoint in ("starts_on", "ends_on"):
         entry = raw.get(endpoint)
         if entry is None:
@@ -234,7 +252,7 @@ def validate_time(data: dict[str, Any], page: Page, *, issues: list[str] | None 
         if any(not isinstance(q, str) or not q.strip() for q in quotes):
             invalid(f"{endpoint}: evidence quotes must be nonempty strings")
             continue
-        if any(_normalize(unicodedata.normalize("NFKC", q)) not in text for q in quotes):
+        if any(not page.contains(q, temporal=True) for q in quotes):
             invalid(f"{endpoint}: each evidence quote must occur in the page")
             continue
         try:
@@ -256,14 +274,14 @@ def validate_time(data: dict[str, Any], page: Page, *, issues: list[str] | None 
     return {} if errors else dates
 
 
-def _dates_from(extracted: dict[str, ExtractedField], page: Page, goal: Goal) -> dict[str, Any]:
+def _dates_from(extracted: dict[str, ExtractedField], page: Evidence, goal: Goal) -> dict[str, Any]:
     """Derive event dates from the validated field declared by the goal."""
     declared = spec_time_field(goal.extraction_spec)
     if declared is None:
         return {}
     name, kind = declared
     field = extracted.get(name)
-    if field is None:
+    if field is None or not page.contains(field.evidence, temporal=True):
         return {}
     found = read_range(field.value, kind=kind, said_on=page.published_at)
     if found is None:

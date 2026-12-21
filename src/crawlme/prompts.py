@@ -10,11 +10,11 @@ import datetime
 import json
 from typing import TYPE_CHECKING, Any
 
-from crawlme.digest import Page
 from crawlme.goals import Goal, spec_fields, spec_grouping
 from crawlme.pioneer import Candidate
 
 if TYPE_CHECKING:
+    from crawlme.analysis.models import Evidence
     from crawlme.pioneer import RankHistorySummary
 
 _GOAL_SYSTEM = (
@@ -256,7 +256,10 @@ _ANALYSIS_SYSTEM = (
     "entries merely because they share a page, publisher or topic. If the page itself is the "
     "sought object, return one item. Extract all supported entries that satisfy the goal. "
     "Keep each item's fields, evidence and dates tied to its source entry; never mix independent entries. "
-    "When numbered sources are provided, each item must include sources: an array of their string refs, "
+    "Without numbered sources, quote the page title, body or canonical URL for item and field "
+    "evidence. Never use a URL as date evidence. Copy each quote from one passage. "
+    "With numbered sources, use only the text of the sources cited by that item for all evidence, "
+    "including fields and dates. Each item must include sources: an array of their string refs, "
     'for example ["1"]. Every evidence quote must occur verbatim in a cited source, and every cited '
     "source must support at least one quote in that item's evidence array. References identify passages, "
     "not answer boundaries: one passage may quote several independent reports, and one report may span "
@@ -313,7 +316,7 @@ def analysis_system(goal: Goal) -> str:
     return system
 
 
-def analysis_input(goal: Goal, page: Page, text: str, max_chars: int) -> str:
+def analysis_input(goal: Goal, page: Evidence) -> str:
     """Assemble the user prompt: goal, fields to collect, page, text."""
     lines = ["## Goal", goal.goal_statement or goal.prompt]
     if goal.since is not None:
@@ -345,10 +348,7 @@ def analysis_input(goal: Goal, page: Page, text: str, max_chars: int) -> str:
         lines.append(f"Page published on {page.published_at:%Y-%m-%d}.")
     lines.append("")
     if page.sources:
-        remaining = max_chars
         for index, source in enumerate(page.sources, 1):
-            if remaining <= 0:
-                break
             lines.extend(
                 [
                     f"## Source {index}",
@@ -362,12 +362,11 @@ def analysis_input(goal: Goal, page: Page, text: str, max_chars: int) -> str:
                         ensure_ascii=False,
                         default=str,
                     ),
-                    source.text[:remaining],
+                    source.text,
                 ]
             )
-            remaining -= len(source.text)
     else:
-        lines.append(text[:max_chars])
+        lines.append(page.text)
     return "\n".join(lines)
 
 
