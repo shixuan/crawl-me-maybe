@@ -19,8 +19,12 @@ if TYPE_CHECKING:
 
 _GOAL_SYSTEM = (
     "You turn a user's crawl goal into structured fields. Reply with JSON only, "
-    "no prose. Fields: goal_statement (one complete statement of what to find; "
-    "if the prompt is not in English, write the statement in English, then append "
+    "no prose. Fields: goal_statement (a concise definition of what qualifies as an answer. "
+    "State the subject, required conditions and explicit exclusions. Distinguish a direct match "
+    "from closely related information that would not satisfy the request. Separate eligibility "
+    "from details to collect when available. Do not turn requested fields into prerequisites "
+    "or invent restrictions. Preserve optional wording in the fields and time policy as well. "
+    "If the prompt is not in English, write the statement in English, then append "
     "the same statement in the prompt's language, joined by ' / '), keywords "
     "(array of up to 12 clean content keywords, no stopwords), since (ISO date "
     "YYYY-MM-DD when the goal mentions a time window such as 'recent' or 'last "
@@ -219,7 +223,10 @@ def _trunc(text: str, limit: int = _MAX_FIELD_CHARS) -> str:
 
 _JUDGEMENT = (
     "classification: RELEVANT means the page directly satisfies the goal, IRRELEVANT "
-    "means it does not, including menus, login pages and category indexes. "
+    "means it does not. Apply the goal's conditions to the evidence on the page. "
+    "Related information alone is insufficient. Missing optional details do not disqualify "
+    "a match. A listing can directly answer the goal even when it also links to detail pages. "
+    "Exclude pages that only provide navigation or login instructions. "
     "relevance_score is how well the page satisfies the goal, 0.0 to 1.0. summary is "
     "one or two sentences. tags describe the content."
 )
