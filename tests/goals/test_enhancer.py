@@ -7,6 +7,7 @@ interface, so the client is faked with a scripted responder.
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 from unittest.mock import patch
 
@@ -53,7 +54,6 @@ async def test_no_client():
 
 @pytest.mark.parametrize("policy", ["event occurrence", None, {}, ""])
 async def test_time_policy_without_extraction_fields(policy):
-    import json
 
     data = {"goal_statement": "Find events", "time_policy": policy}
     result = await GoalEnhancer(_StubClient([_resp(json.dumps(data))])).enhance(_goal("find events"))
@@ -151,6 +151,16 @@ def _spec_json(fields: str) -> str:
         '{"goal_statement": "Find giveaways", "keywords": ["giveaway"], '
         '"since": null, "extraction_spec": {"fields": ' + fields + "}}"
     )
+
+
+@pytest.mark.parametrize("rule", ["  One result per author  ", None, "  ", ["author"]])
+async def test_grouping_without_fields(rule):
+    data = json.loads(_spec_json("{}"))
+    data["extraction_spec"]["grouping"] = rule
+    enhanced = await GoalEnhancer(_StubClient([_resp(json.dumps(data))])).enhance(_goal())
+    assert enhanced is not None
+    expected = {"fields": {}, "grouping": "One result per author"} if isinstance(rule, str) and rule.strip() else None
+    assert enhanced.extraction_spec == expected
 
 
 async def test_spec_from_goal():

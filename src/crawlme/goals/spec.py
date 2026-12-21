@@ -17,6 +17,12 @@ def spec_fields(spec: dict[str, Any] | None) -> dict[str, str]:
     return {str(k): str(v) for k, v in fields.items() if isinstance(k, str)}
 
 
+def spec_grouping(spec: dict[str, Any] | None) -> str | None:
+    """Return the requested unit of grouping, independent of extracted fields."""
+    value = spec.get("grouping") if isinstance(spec, dict) else None
+    return (value.strip() or None) if isinstance(value, str) else None
+
+
 def spec_time_field(spec: dict[str, Any] | None) -> tuple[str, str] | None:
     """Return the declared event-time field and on/until meaning, or None."""
     if not isinstance(spec, dict):
@@ -34,8 +40,13 @@ def spec_time_field(spec: dict[str, Any] | None) -> tuple[str, str] | None:
 def spec_version(spec: dict[str, Any] | None, time_policy: str | None = None) -> str:
     """Hash the extraction specification independently of the prompt-derived goal ID."""
     fields = spec_fields(spec)
-    if not fields and not time_policy:
+    grouping = spec_grouping(spec)
+    if not fields and not time_policy and not grouping:
         return ""
-    content = {"fields": fields, "time_policy": time_policy} if time_policy else fields
+    content: dict[str, Any] = fields
+    if time_policy or grouping:
+        content = {"fields": fields, "time_policy": time_policy}
+        if grouping:
+            content["grouping"] = grouping
     canonical = json.dumps(content, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]

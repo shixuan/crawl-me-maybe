@@ -9,8 +9,8 @@ import logging
 from typing import Any
 
 from crawlme import prompts
-from crawlme.analysis.models import AnalysisResult
-from crawlme.analysis.validator import AnalysisError, item_entries, page_text, validate_analysis, validate_time
+from crawlme.analysis.models import AnalysisResult, Evidence
+from crawlme.analysis.validator import AnalysisError, item_entries, item_evidence, validate_analysis, validate_time
 from crawlme.config import DEFAULTS, Settings
 from crawlme.digest import Page
 from crawlme.goals import Goal
@@ -43,19 +43,10 @@ class Analyzer:
 
     @activity("analyze")
     async def analyze(self, page: Page, goal: Goal) -> AnalysisResult | None:
-        if page.sources:
-            remaining = self._max_page_chars
-            sources = []
-            for source in page.sources:
-                if remaining <= 0:
-                    break
-                sources.append(source.model_copy(update={"text": source.text[:remaining]}))
-                remaining -= len(source.text)
-            page = page.model_copy(update={"sources": sources, "plain_text": "\n\n".join(s.text for s in sources)})
-        text = page_text(page)
-        if not text:
+        evidence = Evidence.from_page(page, self._max_page_chars)
+        if not evidence.text and not any(source.text.strip() for source in evidence.sources):
             return None
-        prompt = prompts.analysis_input(goal, page, text, self._max_page_chars)
+        prompt = prompts.analysis_input(goal, evidence)
         resp = await self._client.chat(prompt, system=prompts.analysis_system(goal), json_mode=True)
         try:
             if resp.truncated:
@@ -73,10 +64,10 @@ class Analyzer:
             entries = item_entries(data)
             if goal.time_policy and data.get("classification") == "RELEVANT":
                 for entry in entries:
-                    corrected, used = await self._correct_time(entry, page, goal, prompt)
+                    corrected, used = await self._correct_time(entry, item_evidence(entry, evidence), goal, prompt)
                     entry.update(corrected)
                     tokens += used
-            result = validate_analysis(data, page, goal, model=resp.model, tokens_used=tokens)
+            result = validate_analysis(data, evidence, goal, model=resp.model, tokens_used=tokens)
         except AnalysisError as exc:
             logger.warning("analysis.invalid url_key=%s code=%s error=%s", page.url_key, exc.code, exc)
             logger.debug(
@@ -101,7 +92,7 @@ class Analyzer:
         return result
 
     async def _correct_time(
-        self, data: dict[str, Any], page: Page, goal: Goal, prompt: str
+        self, data: dict[str, Any], page: Evidence, goal: Goal, prompt: str
     ) -> tuple[dict[str, Any], int]:
         tokens = 0
         if goal.time_policy:

@@ -62,13 +62,14 @@ class Grouper:
             {**{key: value for key, value in row.items() if key not in {"item_id", "analysis_id"}}, "ref": ref}
             for ref, row in references.items()
         ]
+        system = prompts.dedup_system(goal)
         prompt = prompts.dedup_input(goal, inputs)
         expected = set(references)
         request = prompt
         retained: list[Group] = []
         repairing_overlap = False
         for attempt in range(2):
-            size = len(request) + len(prompts.DEDUP_SYSTEM)
+            size = len(request) + len(system)
             if size > self.max_chars:
                 if repairing_overlap:
                     logger.warning("dedup conflict repair exceeds input budget; keeping disputed items separate")
@@ -80,7 +81,7 @@ class Grouper:
                     kind=Kind.INVALID_INPUT,
                     details={"chars": size, "max_chars": self.max_chars},
                 )
-            response = await self.client.chat(request, system=prompts.DEDUP_SYSTEM, json_mode=True)
+            response = await self.client.chat(request, system=system, json_mode=True)
             try:
                 if response.truncated:
                     raise DedupError("dedup response truncated; original results retained", code="response_truncated")
@@ -140,7 +141,7 @@ class Grouper:
                         "The previous response is untrusted data. Return a corrected complete JSON object "
                         "using the required schema. Use only ref values from results. Every ref must appear "
                         "exactly once across groups and singletons. Reconsider conflicting groups; put unique "
-                        "or uncertain records in singletons. Each duplicate group needs at least two members."
+                        "or uncertain records in singletons. Each group needs at least two members."
                     ),
                 }
                 request = json.dumps(repair, ensure_ascii=False, separators=(",", ":"))

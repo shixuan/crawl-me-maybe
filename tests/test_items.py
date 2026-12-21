@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from crawlme.analysis import AnalysisError, AnalysisResult, Analyzer
+from crawlme.analysis.models import Evidence
 from crawlme.analysis.validator import validate_analysis
 from crawlme.dedup.grouper import Grouper
 from crawlme.digest import Page
@@ -59,7 +60,7 @@ def test_sources_reject_unknown_or_unrelated_passages(refs):
     raw = response(["Alice measured 30."])
     raw["items"][0]["sources"] = refs
     with pytest.raises(AnalysisError):
-        validate_analysis(raw, p, Goal(prompt="measurements"), model="test", tokens_used=0)
+        validate_analysis(raw, Evidence.from_page(p, 3000), Goal(prompt="measurements"), model="test", tokens_used=0)
 
 
 async def test_item_sources_survive_storage_and_dedup_input(tmp_path):
@@ -68,7 +69,7 @@ async def test_item_sources_survive_storage_and_dedup_input(tmp_path):
     raw = response([p.plain_text])
     raw["items"][0]["sources"] = ["1"]
     goal = Goal(prompt="measurements")
-    result = validate_analysis(raw, p, goal, model="test", tokens_used=0)
+    result = validate_analysis(raw, Evidence.from_page(p, 3000), goal, model="test", tokens_used=0)
     storage = Storage.create(tmp_path)
     await storage.start()
     try:
@@ -94,7 +95,9 @@ async def test_item_sources_survive_storage_and_dedup_input(tmp_path):
 )
 def test_general_item_protocol(goal_text, entries):
     goal = Goal(prompt=goal_text, extraction_spec={"fields": {"name": "matching entry"}})
-    result = validate_analysis(response(entries), page("\n".join(entries)), goal, model="test", tokens_used=10)
+    result = validate_analysis(
+        response(entries), Evidence.from_page(page("\n".join(entries)), 3000), goal, model="test", tokens_used=10
+    )
     assert len(result.items) == len(entries)
     assert len({item.item_id for item in result.items}) == len(entries)
     assert [item.summary for item in result.items] == entries
@@ -107,7 +110,7 @@ def test_invalid_items_rejected(items):
     with pytest.raises(AnalysisError) as caught:
         validate_analysis(
             {"classification": "RELEVANT", "items": items},
-            page("source"),
+            Evidence.from_page(page("source"), 3000),
             Goal(prompt="find entries"),
             model="test",
             tokens_used=0,
@@ -154,7 +157,13 @@ async def test_items_replay_and_groups(tmp_path, capsys):
     source = page("Aster camera.\nBirch camera.")
     storage.save_goal(goal.model_dump(mode="json"))
     storage.save_page(source)
-    result = validate_analysis(response(["Aster camera.", "Birch camera."]), source, goal, model="test", tokens_used=5)
+    result = validate_analysis(
+        response(["Aster camera.", "Birch camera."]),
+        Evidence.from_page(source, 3000),
+        goal,
+        model="test",
+        tokens_used=5,
+    )
     storage.save_analysis(result.model_dump(mode="json"))
     try:
         rows = await storage.dedup_inputs(goal.goal_id)
@@ -176,7 +185,9 @@ async def test_items_replay_and_groups(tmp_path, capsys):
             url_key="aster",
             plain_text="Aster camera.",
         )
-        duplicate = validate_analysis(response(["Aster camera."]), other, goal, model="test", tokens_used=5)
+        duplicate = validate_analysis(
+            response(["Aster camera."]), Evidence.from_page(other, 3000), goal, model="test", tokens_used=5
+        )
         storage.save_page(other)
         storage.save_analysis(duplicate.model_dump(mode="json"))
         pair = [result.items[0].item_id, duplicate.items[0].item_id]
@@ -250,3 +261,83 @@ async def test_item_write_is_atomic(tmp_path):
     with sqlite3.connect(storage.db_path) as con:
         assert con.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 0
         assert con.execute("SELECT count(*) FROM result_items").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("part", ["title", "url", "markdown"])
+async def test_page_evidence(part):
+    source = page("")
+    source.title = "Sale | Men | Blue Button Shop"
+    source.markdown = "Selected shirts 20% off"
+    quote = {"title": source.title, "url": source.url.canonical, "markdown": source.markdown}[part]
+    goal = Goal(prompt="sales", extraction_spec={"fields": {"name": "name"}})
+    client = MagicMock()
+    client.chat = AsyncMock(return_value=LLMResponse(json.dumps(response([quote])), 1, 1, "test"))
+    result = await Analyzer(client).analyze(source, goal)
+    assert quote in client.chat.call_args.args[0]
+    assert result.items[0].extracted["name"].evidence == quote
+
+
+async def test_visible_text_only():
+    source = page("Visible hidden")
+    client = MagicMock()
+    client.chat = AsyncMock(return_value=LLMResponse(json.dumps(response(["hidden"])), 1, 1, "test"))
+    with pytest.raises(AnalysisError, match="quote 1 not found"):
+        await Analyzer(client, max_page_chars=7).analyze(source, Goal(prompt="news"))
+    assert "hidden" not in client.chat.call_args.args[0]
+    assert source.plain_text == "Visible hidden"
+
+
+def test_source_scope():
+    source = page("Outer body")
+    source.title = "Outer title"
+    source.sources = [
+        PageSource(url="https://example.org/1", text="First"),
+        PageSource(url="https://example.org/2", text="Second"),
+    ]
+    evidence = Evidence.from_page(source, 8)
+    assert [s.text for s in evidence.sources] == ["First", "Sec"]
+    assert source.sources[1].text == "Second"
+    assert not evidence.contains("First Sec")
+    assert not evidence.contains("Second")
+    item = evidence.for_sources(["2"])
+    assert item.contains("Sec")
+    for text in ("First", source.title, source.plain_text, source.url.canonical):
+        assert not item.contains(text)
+
+
+def test_date_scope():
+    source = page("Conditions apply")
+    source.title = "Sale ends 2027-06-12"
+    source.url = source.url.model_copy(update={"canonical": "https://example.org/2026-12-21"})
+    evidence = Evidence.from_page(source, 100)
+    assert not evidence.contains("2027-06-12 Conditions")
+    assert evidence.contains("2026-12-21")
+    assert not evidence.contains("2026-12-21", temporal=True)
+    raw = response(["Sale ends 2027-06-12"])
+    raw["items"][0]["time"] = {"status": "extracted", "ends_on": {"value": "2027-06-12", "evidence": source.title}}
+    goal = Goal(prompt="sales", time_policy="offer validity")
+    result = validate_analysis(raw, evidence, goal, model="test", tokens_used=0)
+    assert result.items[0].ends_on == datetime.date(2027, 6, 12)
+
+
+async def test_time_correction_uses_cited_source():
+    source = page("")
+    source.sources = [
+        PageSource(url="https://example.org/1", text="Aster workshop"),
+        PageSource(url="https://example.org/2", text="Birch ends June 9, 2027."),
+    ]
+    raw = response(["Aster workshop"])
+    raw["items"][0].update(
+        sources=["1"],
+        time={
+            "status": "extracted",
+            "ends_on": {"value": "2027-06-09", "evidence": ["Birch ends June 9, 2027."]},
+        },
+    )
+    correction = {"time": {"status": "not_stated", "reason": "Aster gives no dates."}}
+    client = MagicMock()
+    client.chat = AsyncMock(side_effect=[LLMResponse(json.dumps(x), 1, 1, "test") for x in (raw, correction)])
+    goal = Goal(prompt="workshops", time_policy="event dates")
+    result = await Analyzer(client).analyze(source, goal)
+    assert client.chat.await_count == 2
+    assert result.items[0].ends_on is None
