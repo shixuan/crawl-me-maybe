@@ -324,3 +324,29 @@ async def test_default_session_path(tmp_path, monkeypatch, feed, filename):
         args.force = True
         await cmd_session(args)
         assert capture_state.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_desktop_window(tmp_path):
+    from crawlme.browser import login
+
+    context = AsyncMock()
+    page = AsyncMock()
+    context.pages = [page]
+    context.storage_state.return_value = {
+        "cookies": [*STATE["cookies"], {"name": "other", "value": "x", "domain": ".example.org"}]
+    }
+    native = MagicMock(contexts=[context])
+    devtools = AsyncMock()
+    native.new_browser_cdp_session = AsyncMock(return_value=devtools)
+
+    @contextlib.asynccontextmanager
+    async def endpoint():
+        yield "ws://127.0.0.1:12345/devtools/browser/example"
+
+    with _playwright(native) as pw, patch("crawlme.browser.desktop.desktop_endpoint", endpoint):
+        pw.chromium.connect_over_cdp = AsyncMock(return_value=native)
+        state = await login.capture("instagram", tmp_path / "out.json", wait=AsyncMock(return_value=True), desktop=True)
+    page.goto.assert_awaited_once_with(login.login_url("instagram"))
+    devtools.send.assert_awaited_once_with("Browser.close")
+    assert state["cookies"] == STATE["cookies"]

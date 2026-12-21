@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -12,10 +13,85 @@ from crawlme.analysis import CLASSIFICATIONS
 from crawlme.dedup.grouper import fingerprint
 from crawlme.persist import queries
 from crawlme.persist.read import connect, has_items, has_sources, read_items
+from crawlme.runtime.events import EventType
 from crawlme.util.dates import group_of
 
 
-def list_runs(results_dir: Path) -> list[dict[str, Any]]:
+def read_progress(run_dir: Path, task_id: str) -> dict[str, Any]:
+    """Read the latest committed counters, including work after the final checkpoint."""
+    try:
+        with closing(connect(run_dir / "db" / "crawl.db")) as con:
+            con.execute("BEGIN")
+            task = con.execute("SELECT state, counters FROM tasks WHERE task_id = ?", (task_id,)).fetchone()
+            if task is None:
+                return {}
+            if task["state"] == "RUNNING":
+                event = con.execute(
+                    "SELECT payload_json FROM events WHERE task_id = ? AND type = ? ORDER BY seq DESC LIMIT 1",
+                    (task_id, EventType.CHECKPOINT_SAVED),
+                ).fetchone()
+                if event is None:
+                    return {}
+                counters = json.loads(event[0])
+            else:
+                counters = json.loads(task["counters"])
+    except (sqlite3.Error, json.JSONDecodeError):
+        # During startup the database or its schema may not exist yet.
+        return {}
+    return {
+        "task_state": task["state"],
+        "seconds": counters.get("duration_sec"),
+        "pages_fetched": counters.get("pages_fetched"),
+        "tokens_used": counters.get("tokens_used"),
+    }
+
+
+def goal_prompt(run_dir: Path, goal_id: str) -> str:
+    with closing(connect(run_dir / "db" / "crawl.db")) as con:
+        row = con.execute("SELECT prompt FROM goals WHERE goal_id = ?", (goal_id,)).fetchone()
+    if row is None:
+        raise ValueError("Choose a saved goal from this run.")
+    return row[0]
+
+
+def replay_progress(run_dir: Path, goal_id: str, start: datetime, end: datetime) -> dict[str, int]:
+    """Only count analyses written in this replay, excluding the original crawl."""
+    try:
+        with closing(connect(run_dir / "db" / "crawl.db")) as con:
+            row = con.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_used), 0) FROM page_analyses "
+                "WHERE goal_id = ? AND analyzed_at BETWEEN ? AND ?",
+                (goal_id, start.isoformat(), end.isoformat()),
+            ).fetchone()
+    except sqlite3.Error:
+        return {}
+    return {"analyzed": row[0], "tokens_used": row[1]}
+
+
+def _resume_sessions(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> list[dict[str, Any]] | None:
+    """None means unavailable. An empty list is a resumable task without saved logins."""
+    from crawlme.checkpoint import decode_checkpoint
+    from crawlme.persist import Lock
+    from crawlme.runtime.task import RESUMABLE
+
+    if "state" not in task.keys() or task["state"] not in RESUMABLE:
+        return None
+    try:
+        # Even a task marked interrupted can still be flushing its last writes.
+        lock = Lock(str(db))
+        if lock.path.exists():
+            lock.acquire()
+            lock.release()
+        row = con.execute(queries.CHECKPOINT, (task["task_id"] + "-latest",)).fetchone()
+        if row is None:
+            return None
+        _, settings = decode_checkpoint(row[0], task["task_id"])
+        return [{"path": path, "exists": Path(path).is_file()} for path in settings.browser_storage_state]
+    except (OSError, ValueError, sqlite3.Error):
+        return None
+
+
+def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[str, Any]]:
     """List runs with readable databases, skipping incomplete or missing task records."""
     out: list[dict[str, Any]] = []
     for db in sorted(results_dir.glob("*/db/crawl.db"), reverse=True):
@@ -28,17 +104,26 @@ def list_runs(results_dir: Path) -> list[dict[str, Any]]:
             if task is None:
                 continue
             goal = con.execute("SELECT * FROM goals WHERE goal_id = ?", (task["goal_id"],)).fetchone()
+            run = {
+                "run": db.parent.parent.name,
+                "task_id": task["task_id"],
+                "goal_id": task["goal_id"],
+                "started": task["start_at"],
+                "prompt": goal["prompt"] if goal else "",
+            }
+            if resumable_only:
+                sessions = _resume_sessions(db, con, task)
+                if sessions is not None:
+                    out.append({**run, "sessions": sessions})
+                continue
             counts = dict(con.execute("SELECT classification, COUNT(*) FROM page_analyses GROUP BY 1").fetchall())
             counters = json.loads(task["counters"] or "{}")
             out.append(
                 {
-                    "run": db.parent.parent.name,
-                    "task_id": task["task_id"],
+                    **run,
                     "state": task["state"],
                     "reason": task["stopping_reason"] or "",
-                    "started": task["start_at"],
                     "ended": task["end_at"] or "",
-                    "prompt": (goal["prompt"] if goal else ""),
                     "pages": counters.get("pages_fetched", 0),
                     "tokens": counters.get("tokens_used", 0),
                     "counts": counts,

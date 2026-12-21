@@ -1,3 +1,4 @@
+import { bindTooltips, openDialog } from "./dialog.js";
 import { newSourceUrls, sourceUrls } from "./results.js";
 import { fetchRun } from "./api.js";
 import { escape, when } from "./format.js";
@@ -63,11 +64,11 @@ export function createComparison(onChange) {
       if (r.prompt) {
         const info = document.createElement("button");
         info.type = "button";
-        info.className = "prompt-info";
+        info.className = "info-button";
         info.textContent = "i";
         info.setAttribute("aria-label", `Show prompt for ${r.task_id || r.run}`);
         const prompt = document.createElement("div");
-        prompt.className = "baseline-prompt field-label";
+        prompt.className = "info-tip field-label";
         prompt.setAttribute("role", "tooltip");
         prompt.id = `prompt-${list.children.length}`;
         prompt.textContent = r.prompt;
@@ -79,19 +80,11 @@ export function createComparison(onChange) {
       list.append(row);
     }
     $("#clear-baseline").hidden = !baseline;
-    dialog.showModal();
+    openDialog(dialog);
   }
 
   function bind() {
-    const dialog = $("#compare-dialog");
-    dialog.onclick = event => {
-      if (event.target.closest(".baseline-prompt")) return;
-      const active = dialog.querySelector('.prompt-info[aria-expanded="true"]');
-      const info = event.target.closest(".prompt-info");
-      active?.setAttribute("aria-expanded", "false");
-      if (event.pointerType === "mouse" && matchMedia("(hover: hover) and (pointer: fine)").matches) return;
-      if (info && info !== active) info.setAttribute("aria-expanded", "true");
-    };
+    bindTooltips($("#compare-dialog"));
     $("#choose-baseline").onclick = openComparison;
     $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
     $("#new-only").onchange = e => {

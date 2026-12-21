@@ -3,16 +3,17 @@
   .rail { position: static; }
   .rail .rail-card { display: none; }
   .current-run { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; }
-  #run-summary { font: 700 14px/1.5 var(--rounded); }
+  #run-actions { position: relative; grid-column: 2; }
+  #choose-run { justify-self: start; }
+  #run-summary { grid-column: 1 / -1; font: 700 14px/1.5 var(--rounded); }
   .field { min-height: 40px; }
   .field input { width: 19px; height: 19px; }
 
-  /* Let the platform handle long option lists and the on-screen keyboard. */
-  .dropdown { display: none; }
-  select.select:not([hidden]) { display: block; }
+  .meta-row .dropdown { width: 100%; }
+  .select-option { min-height: 44px; }
   .meta-row .field { flex-direction: column; align-items: stretch; gap: 4px; }
 
-  .search, select.select { font-size: 16px; min-width: 0; }
+  .search, .dropdown .select { font-size: 16px; min-width: 0; }
   .source-evidence > summary { min-height: 44px; }
   .result-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .result-title { min-width: 0; }
@@ -21,8 +22,8 @@
 }
 
 @media (max-width: 640px) {
-  body { padding: 0 12px 36px; }
-  .masthead { container-type: inline-size; padding: 18px 4px 14px; }
+  body { padding: 0 12px calc(92px + env(safe-area-inset-bottom)); }
+  .masthead { padding: 18px 4px 14px; container-type: inline-size; }
   .tagline { display: none; }
   .wordmark {
     font-size: calc(100cqw / var(--title-width-em, 9));

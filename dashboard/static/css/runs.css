@@ -1,3 +1,8 @@
+#no-runs { grid-column: 1 / -1; padding: 18vh 0 44px; }
+#no-runs h2 { margin: 0; color: var(--ink); font-size: 24px; }
+#no-runs p { margin: 4px 0 20px; }
+#no-runs .action { display: inline-block; padding: 11px 24px; font-size: 15px; }
+
 /* -- run list ------------------------------------------------------- */
 
 .rail-card { max-height: calc(100vh - 130px); display: flex; flex-direction: column; }
@@ -33,30 +38,14 @@
 .run-sub { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
 
 .run-id { overflow-wrap: anywhere; }
-dialog {
-  width: min(28rem, 90vw);
-  max-height: 80vh;
-  height: min(28rem, 80vh);
-  padding: 18px;
-  border: 0;
-  border-radius: var(--round);
-  color: var(--ink);
-  background: var(--card);
-  box-shadow: var(--shadow-hover);
-}
-dialog::backdrop { background: rgb(0 0 0 / 32%); }
-dialog header, .baseline-row { display: flex; align-items: center; gap: 8px; }
-dialog header { justify-content: space-between; margin-bottom: 10px; }
-dialog .card-title { margin: 0; }
-.baseline-row { position: relative; padding: 5px 0; }
+
+.baseline-row { display: flex; align-items: center; gap: 8px; position: relative; padding: 5px 0; }
 .baseline-choice { flex: 1; min-width: 0; margin: 0; }
-dialog header .action, .prompt-info {
+.info-button {
   width: 28px;
   height: 28px;
   padding: 0;
   border-radius: 50%;
-}
-.prompt-info {
   font: 600 13px var(--rounded);
   color: var(--muted);
   background: var(--control);
@@ -64,8 +53,8 @@ dialog header .action, .prompt-info {
   box-shadow: var(--shadow);
   cursor: help;
 }
-.prompt-info[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
-.baseline-prompt {
+.info-button[aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
+.info-tip {
   display: none;
   position: absolute;
   z-index: 1;
@@ -83,14 +72,26 @@ dialog header .action, .prompt-info {
   border-radius: var(--round-sm);
   box-shadow: var(--shadow-hover);
 }
-.prompt-info[aria-expanded="true"] + .baseline-prompt { display: block; }
+.info-button[aria-expanded="true"] + .info-tip { display: block; }
 
 @media (hover: hover) and (pointer: fine) {
-  .prompt-info:hover { background: var(--accent); color: var(--on-accent); }
-  .prompt-info:hover + .baseline-prompt, .baseline-prompt:hover { display: block; }
+  .info-button:hover { background: var(--accent); color: var(--on-accent); }
+  .info-button:hover + .info-tip, .info-tip:hover { display: block; }
 }
 
-/* The mobile dialog uses the same run list and checkbox as the sidebar. */
-.current-run, .rail form { display: none; }
+#run-actions .select-menu { width: 132px; }
+.run-action { width: min(40rem, 94vw); height: fit-content; overscroll-behavior: contain; }
+.run-action header { position: relative; }
+.run-action .info-button { margin-right: auto; }
+.run-action .info-tip { top: 100%; left: 0; right: auto; max-width: min(22rem, 100%); }
+.run-action textarea { resize: vertical; line-height: 1.5; }
+.run-action .check input { flex: none; }
+.run-action .hint { margin: 0; overflow-wrap: anywhere; }
+@media (min-width: 941px) {
+  .current-run { display: contents; }
+  #run-summary, #choose-run { display: none; }
+  #run-actions { position: absolute; top: 18px; right: 22px; z-index: 2; }
+}
+.rail form { display: none; }
 #run-dialog { padding: 0; }
 #run-dialog .rail-card { height: 100%; max-height: none; box-shadow: none; }

@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { initDashboard } from '../../dashboard/static/js/dashboard.js';
 
 class Element {
   children = [];
   textContent = '';
   set innerHTML(value) { this.html = value; this.children = []; }
   get innerHTML() { return this.html || ''; }
+  addEventListener(name, listener) { this.listeners ??= {}; this.listeners[name] = listener; }
+  querySelector(selector) {
+    return this.children.find(child => child.matches?.(selector)) ?? null;
+  }
   append(...children) { this.children.push(...children); }
   replaceChildren() { this.children = []; }
   setAttribute(name, value) { this[name] = value; }
   closest() { return this; }
-  close() { this.open = false; }
+  close() { this.open = false; this.listeners?.close?.(); }
   showModal() { this.open = true; }
 }
 
 const row = (url, fields = {}) => ({url, item_id: url, classification: 'RELEVANT', ...fields});
 const data = (rows, fields = {}) => ({rows, fields: [], goals: [], goal_id: 'g', ...fields});
-let instance = 0;
 
 async function page(t, current) {
   const elements = new Map();
@@ -24,22 +28,22 @@ async function page(t, current) {
     if (!elements.has(id)) elements.set(id, new Element());
     return elements.get(id);
   };
-  let boot;
   globalThis.document = {
     querySelector: get, querySelectorAll: () => [], createElement: () => new Element(),
-    addEventListener: (_, listener) => { boot = listener; },
+    addEventListener() {},
   };
   t.after(() => { delete globalThis.document; });
   const requests = [];
-  const runs = ['current', 'a', 'b'].map(run => ({run, analyses: 1, pages: 1}));
+  const runs = ['current', 'a', 'b'].map(run => ({
+    run, task_id: 'task-' + run, analyses: 1, pages: 1, state: 'COMPLETED', prompt: 'Original',
+  }));
   const response = body => ({ok: true, json: async () => body});
   t.mock.method(globalThis, 'fetch', async (path, {signal}) => {
     if (path === '/api/runs') return response({runs});
     if (path === '/api/run/current') return response(current);
-    return new Promise((resolve, reject) => requests.push({signal, resolve: body => resolve(response(body)), reject}));
+    return new Promise((resolve, reject) => requests.push({path, signal, resolve: body => resolve(response(body)), reject}));
   });
-  await import('../../dashboard/static/js/app.js?test=' + ++instance);
-  await boot();
+  await initDashboard();
   const choose = index => {
     get('#choose-baseline').onclick();
     return get('#baseline-list').children[index].children[0].onclick();
@@ -56,7 +60,7 @@ test('switching baselines ignores the superseded response and clearing restores 
   await second;
   requests[0].resolve(data([row('A')]));
   await first;
-  assert.equal(get('#baseline-name').textContent, 'b');
+  assert.equal(get('#baseline-name').textContent, 'task-b');
   assert.equal(get('#source-count').textContent, '1 new source');
   assert.match(get('#cards').children[0].innerHTML, /href="A"/);
   get('#clear-baseline').onclick();
@@ -152,3 +156,42 @@ test('changing runs clears unavailable fields and stale comparisons', async t =>
   assert.equal(get('#new-only').disabled, true);
   assert.match(get('#cards').children[0].innerHTML, /href="B"/);
 });
+
+test('job results open the requested task and replay goal', async t => {
+  const {get, requests} = await page(t, data([]));
+  globalThis.location = {hash: '#/dashboard?task=task-b'};
+  t.after(() => { delete globalThis.location; });
+  const open = get('[data-page="dashboard"]').listeners.revisit();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests[0].path, '/api/run/b');
+  requests[0].resolve(data([row('resumed')]));
+  await open;
+  assert.match(get('#cards').children[0].innerHTML, /href="resumed"/);
+  globalThis.location.hash += '&goal=alternate';
+  const replay = get('[data-page="dashboard"]').listeners.revisit();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests[1].path, '/api/run/b/alternate');
+  requests[1].resolve(data([row('replayed')], {goal_id: 'alternate'}));
+  await replay;
+  assert.match(get('#cards').children[0].innerHTML, /href="replayed"/);
+});
+
+for (const action of ['replay', 'dedup']) {
+  test(`${action} opens with the selected goal`, async t => {
+    const goals = [{goal_id: 'g', prompt: 'Original'}, {goal_id: 'other', prompt: 'Other'}];
+    const {get, requests} = await page(t, data([], {goals}));
+    get('#goal').value = 'other';
+    const switching = get('#goal').onchange();
+    requests[0].resolve(data([], {goals, goal_id: 'other'}));
+    await switching;
+
+    const form = get(`#${action}-form`);
+    form.reset = () => {};
+    form.elements = action === 'replay' ? {prompt: {}, force: {}, reextract: {}} : {};
+    form.querySelector = () => ({classList: {toggle() {}}});
+    get(`#open-${action}`).onclick();
+    requests[1].reject(new Error('offline'));
+    assert.ok(get(`#${action}-dialog`).open);
+    if (action === 'replay') assert.equal(form.elements.prompt.value, 'Other');
+  });
+}

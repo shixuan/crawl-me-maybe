@@ -22,11 +22,8 @@
   --round:    18px;
   --round-sm: 12px;
 
-  /* Rounded throughout: title, small headings, every control. */
   --rounded: "Quicksand", "Varela Round", ui-rounded, "SF Pro Rounded",
              "Segoe UI Rounded", "Hiragino Maru Gothic ProN", system-ui, sans-serif;
-  --body: system-ui, -apple-system, "Segoe UI", "PingFang SC",
-          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -36,15 +33,19 @@ body {
   padding: 0 28px 72px;
   background: var(--page);
   color: var(--ink);
-  font-family: var(--body);
+  font-family: var(--rounded);
+  font-weight: 600;
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  caret-color: transparent;
 }
+
+input, textarea, [contenteditable] { caret-color: auto; }
 
 /* -- masthead ------------------------------------------------------- */
 
-.masthead { max-width: 1240px; margin: 0 auto; padding: 44px 4px 26px; }
+.masthead { width: 100%; align-self: start; max-width: 1240px; margin: 0 auto; padding: 44px 4px 26px; }
 
 .wordmark {
   margin: 0;
@@ -99,3 +100,19 @@ body {
   text-align: center;
   padding: 44px 0;
 }
+
+dialog {
+  width: min(28rem, 90vw);
+  max-height: 80vh;
+  height: min(28rem, 80vh);
+  padding: 18px;
+  border: 0;
+  border-radius: var(--round);
+  color: var(--ink);
+  background: var(--card);
+  box-shadow: var(--shadow-hover);
+}
+dialog::backdrop { background: rgb(0 0 0 / 32%); }
+dialog header { display: flex; align-items: center; gap: 8px; }
+dialog header { justify-content: space-between; margin-bottom: 10px; }
+dialog .card-title { margin: 0; }

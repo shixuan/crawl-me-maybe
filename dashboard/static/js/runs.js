@@ -1,3 +1,7 @@
+import { crawlOptions, runAction } from "./api.js";
+import { bindForm } from "./form.js";
+import { bindSelect } from "./select.js";
+import { bindTooltips, openDialog } from "./dialog.js";
 import { escape, when } from "./format.js";
 
 const $ = sel => document.querySelector(sel);
@@ -10,6 +14,7 @@ function runSummary(r) {
 
 export function renderRuns(runs, selected, loadRun) {
   const current = runs.find(r => r.run === selected);
+  $("#run-actions").hidden = current?.state !== "COMPLETED";
   if (current) $("#run-summary").innerHTML = runSummary(current);
   const list = $("#runs");
   const onlyWith = $("#only-with-results").checked;
@@ -40,9 +45,80 @@ export function bindRuns(refresh) {
   const runDialog = $("#run-dialog");
   $("#choose-run").onclick = () => {
     runDialog.append($(".rail-card"));
-    runDialog.showModal();
+    openDialog(runDialog);
     runDialog.querySelector('[aria-current="true"]')?.scrollIntoView({ block: "nearest" });
   };
   runDialog.onclose = () => $(".rail").append($(".rail-card"));
   $("#only-with-results").onchange = refresh;
+}
+
+export function bindActions(currentRun) {
+  const actions = $("#run-actions");
+  document.addEventListener("click", event => {
+    if (!actions.contains(event.target)) actions.open = false;
+  });
+  actions.onkeydown = event => {
+    if (event.key === "Escape") actions.open = false;
+  };
+  for (const command of ["replay", "dedup"]) {
+    bindAction(command, actions, currentRun);
+  }
+}
+
+function bindAction(command, actions, currentRun) {
+  const dialog = $(`#${command}-dialog`);
+  bindTooltips(dialog);
+  const replay = command === "replay";
+  const form = $(`#${command}-form`);
+  let initialized = false;
+  let run;
+  $(`#open-${command}`).onclick = () => {
+    actions.open = false;
+    run = currentRun();
+    if (!run || run.state !== "COMPLETED") return;
+    form.reset();
+    if (replay) {
+      syncForce(form);
+      form.elements.prompt.value = run.prompt;
+    }
+    $(`#${command}-source`).textContent = [when(run.started), run.task_id, run.pages + " pages"].join(" · ");
+    openDialog(dialog);
+    if (initialized) {
+      form.elements["log-level"].dispatchEvent(new Event("change"));
+      form.dispatchEvent(new Event("input"));
+      return;
+    }
+    initialized = true;
+    bindForm(`#${command}-form`, async (form, _, message) => {
+      const { data, token } = await crawlOptions();
+      const level = form.elements["log-level"];
+      level.replaceChildren(new Option("Default", ""), ...data.choices["log-level"].map(value => new Option(value)));
+      bindSelect(level);
+      if (replay) form.elements["analyzer-max-chars"].placeholder = data.analyzer_chars;
+      message("");
+      return async fields => {
+        const options = Object.fromEntries(fields);
+        options.task = run.task_id;
+        if (replay) {
+          options.dedup = fields.has("dedup") ? "on" : "off";
+        } else {
+          options.goal = run.goal_id;
+        }
+        await runAction(command, token, options);
+        dialog.close();
+        location.hash = "#/jobs";
+      };
+    });
+  };
+}
+
+function syncForce(form) {
+  const { force, reextract } = form.elements;
+  force.disabled = false;
+  let previousForce = force.checked;
+  reextract.onchange = () => {
+    if (reextract.checked) previousForce = force.checked;
+    force.checked = reextract.checked || previousForce;
+    force.disabled = reextract.checked;
+  };
 }

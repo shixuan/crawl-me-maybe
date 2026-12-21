@@ -258,7 +258,10 @@ def test_checkpoint_resume(tmp_path, interrupt, legacy):
             assert len(tasks) == 1
             restored_id, restored_goal, state, counters = tasks[0]
             assert (restored_id, restored_goal, state) == (task_id, goal_id, "COMPLETED")
-            assert json.loads(counters) == {"pages_fetched": 2, "tokens_used": 75}
+            totals = json.loads(counters)
+            duration = totals.pop("duration_sec")
+            assert type(duration) is int and duration >= 0
+            assert totals == {"pages_fetched": 2, "tokens_used": 75}
             assert db.execute("SELECT COUNT(*) FROM pages").fetchone()[0] == 2
             assert db.execute("SELECT COUNT(*) FROM page_analyses").fetchone()[0] == 2
             assert db.execute("SELECT COUNT(*) FROM dedup_groups").fetchone()[0] == 1

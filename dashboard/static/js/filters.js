@@ -1,6 +1,6 @@
 import { escape, WHEN_LABELS } from "./format.js";
 import { TITLE_KEY, ANY_FIELD } from "./results.js";
-import { bindSelects } from "./select.js";
+import { bindSelect } from "./select.js";
 
 const $ = sel => document.querySelector(sel);
 
@@ -47,7 +47,7 @@ function fillFieldSelect(sel, leading, fields, current) {
 }
 
 export function showGoal(data, state, chooseGoal) {
-  const goal = data.goals.find(g => g.goal_id === data.goal_id);
+  const { goal } = state;
   $("#goal-prompt").textContent = goal?.prompt || "";
   $("#goal-block").hidden = !goal?.prompt;
   $("#during").closest(".field").hidden = !state.timeEnabled;
@@ -65,7 +65,7 @@ export function showGoal(data, state, chooseGoal) {
 }
 
 export function bindFilters(update) {
-  bindSelects();
+  document.querySelectorAll(".filters select").forEach(select => bindSelect(select));
   const filters = $("#toggle-filters");
   filters.onclick = () => {
     filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true"));

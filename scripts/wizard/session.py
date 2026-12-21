@@ -6,29 +6,43 @@ from pathlib import Path
 
 from crawlme.platforms import SOURCES, session_command, session_path
 
-from . import BIN
+from . import BIN, ROOT
 from .ui import accent, choose, choose_one, option, section
+
+
+def session_options() -> dict:
+    return {
+        name: {
+            "label": config["label"],
+            "required_for": config["session"]["required_for"],
+            "path": session_path(name),
+            "exists": (ROOT / session_path(name)).is_file(),
+        }
+        for name, config in SOURCES.items()
+        if "session" in config
+    }
 
 
 def select_sources() -> list[str]:
     section("Browser sessions")
-    names = [name for name, config in SOURCES.items() if "session" in config]
+    names = session_options()
     options = {str(i): name for i, name in enumerate(names, 1)}
     for number, name in options.items():
-        option(number, SOURCES[name]["label"])
+        option(number, names[name]["label"])
     selected = choose("Select one or more platforms", options, multiple=True)
     return [options[number] for number in selected]
 
 
 def configure_sessions(sources: list[str]) -> None:
     crawl = BIN / ("crawl.exe" if os.name == "nt" else "crawl")
+    options = session_options()
     for source in sources:
-        config = SOURCES[source]
-        if "session" not in config:
+        if source not in options:
             continue
+        config = options[source]
         section(f"{config['label']} session")
-        operations = config["session"]["required_for"]
-        path = session_path(source)
+        operations = config["required_for"]
+        path = config["path"]
         if operations:
             print("Login required for " + " and ".join(operations) + ".")
         if Path(path).exists():

@@ -1,4 +1,4 @@
-"""Serve stored crawl results read-only on loopback.
+"""Serve the local dashboard or offer first-time installation.
 
 Run with python dashboard/serve.py [--port 8765] [--results-dir results]."""
 
@@ -7,37 +7,246 @@ from __future__ import annotations
 import argparse
 import errno
 import json
+import os
+import secrets
 import sqlite3
 import sys
 from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-if __package__:
-    from . import reader
-else:
-    import reader  # python dashboard/serve.py
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from dashboard import bootstrap
+from dashboard.jobs import BusyError, Jobs
+from scripts.wizard import ROOT
 
 STATIC = Path(__file__).parent / "static"
 
 
-class Handler(SimpleHTTPRequestHandler):
-    """Dashboard assets, plus a small read-only API."""
-
-    results_dir = Path("results")
+class LocalHandler(SimpleHTTPRequestHandler):
+    token = secrets.token_urlsafe(32)
 
     def __init__(self, *args: Any, **kw: Any) -> None:
         super().__init__(*args, directory=str(STATIC), **kw)
 
+    def parse_request(self) -> bool:
+        if not super().parse_request():
+            return False
+        port = self.server.server_address[1]
+        suffix = f":{port}" if port != 80 else ""
+        if self.headers.get("Host") not in {f"127.0.0.1{suffix}", f"localhost{suffix}"}:
+            self.send_error(403)
+            return False
+        return True
+
+    def end_headers(self) -> None:
+        self.send_header("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; script-src 'self'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _authorized(self) -> bool:
+        token = self.headers.get("X-Setup-Token", "")
+        if self.headers.get("Origin") != f"http://{self.headers['Host']}" or not secrets.compare_digest(
+            token.encode(), self.token.encode()
+        ):
+            self._json({"error": "Reload this page and try again."}, 403)
+            return False
+        return True
+
+    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt: str, *args: Any) -> None:
+        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
+        sys.stderr.write(f"{stamp} {fmt % args}\n")
+
+
+class SetupHandler(LocalHandler):
+    installer: bootstrap.Installer
+
     def do_GET(self) -> None:
         path = urlparse(self.path).path
+        if path == "/api/setup":
+            self._json({**self.installer.status(), "token": self.token})
+        elif path.startswith("/api/"):
+            self.send_error(404)
+        else:
+            super().do_GET()
+
+    def do_POST(self) -> None:
+        if self.path != "/api/setup":
+            self._json({"error": "no such endpoint"}, 404)
+            return
+        if not self._authorized():
+            return
+        if "Transfer-Encoding" in self.headers or self.headers.get("Content-Length", "0") != "0":
+            self._json({"error": "no request body expected"}, 400)
+            return
+        started = self.installer.start()
+        self._json(self.installer.status(), 202 if started else 200)
+
+
+class Handler(LocalHandler):
+    """Dashboard assets, read-only results and local settings."""
+
+    results_dir = Path("results")
+    installer = bootstrap.Installer()
+    jobs = Jobs()
+
+    def _settings(self, path: str, data: dict | None = None) -> None:
+        from dashboard.sessions import sessions
+        from scripts.wizard import advanced, env, model
+
+        try:
+            if data is None:
+                readers = {
+                    "sessions": sessions.status,
+                    "model": model.current,
+                    "catalog": model.chat_models,
+                    "advanced": advanced.fields,
+                    "sources": env.source_options,
+                    "env": self.installer.status,
+                }
+                if path in readers:
+                    self._json({"data": readers[path](), "token": self.token})
+                    return
+            elif path == "sessions":
+                sessions.handle(data)
+                self._json({"data": sessions.status()})
+                return
+            elif path == "env":
+                sources = data.get("sources")
+                if data.keys() != {"sources"} or not isinstance(sources, list) or not sources:
+                    raise ValueError("Select at least one source.")
+                if self.installer.start(env.extras_for(sources)):
+                    self._json({"data": self.installer.status()}, 202)
+                else:
+                    self._json({"error": "An installation is already running. Refresh to see its progress."}, 409)
+                return
+            elif path in {"model", "advanced"}:
+                if path == "model":
+                    model.save_model_settings(data)
+                    self._json({"data": model.current()})
+                else:
+                    advanced.save(data)
+                    self._json({"data": advanced.fields()})
+                return
+            self._json({"error": "no such endpoint"}, 404)
+        except (OSError, UnicodeError):
+            self._json({"error": "Check permissions and UTF-8 encoding for the project .env file."}, 500)
+        except ValueError as error:
+            self._json({"error": str(error)}, 400)
+
+    def do_POST(self) -> None:
+        jobs = {
+            "/api/jobs": "run",
+            "/api/jobs/resume": "resume",
+            "/api/jobs/replay": "replay",
+            "/api/jobs/dedup": "dedup",
+            "/api/jobs/stop": "stop",
+        }
+        if self.path not in jobs and self.path != "/api/presets" and not self.path.startswith("/api/settings/"):
+            self._json({"error": "no such endpoint"}, 404)
+            return
+        if not self._authorized():
+            return
+        if self.headers.get_content_type() != "application/json" or "Transfer-Encoding" in self.headers:
+            self._json({"error": "Expected JSON."}, 400)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            limit = 32768 + (1024 * 1024 if self.path == "/api/jobs" else 0)
+            if not 0 < size <= limit:
+                raise ValueError
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            self._json({"error": "Invalid JSON request."}, 400)
+            return
+        if self.path == "/api/presets":
+            from dashboard.crawls import manage_preset
+
+            try:
+                self._json(manage_preset(data, self.results_dir))
+            except ValueError as error:
+                self._json({"error": str(error)}, 400)
+            except OSError:
+                self._json({"error": "Cannot access saved presets."}, 500)
+            return
+        if self.path in jobs:
+            try:
+                if self.path == "/api/jobs/stop":
+                    if type(data.get("id")) is not int:
+                        raise ValueError("Missing job ID.")
+                    self.jobs.stop(data["id"])
+                else:
+                    self.jobs.start(data, self.results_dir, command=jobs[self.path])
+            except BusyError as error:
+                self._json({"error": str(error)}, 409)
+            except ValueError as error:
+                self._json({"error": str(error)}, 400)
+            except OSError:
+                self._json({"error": "Could not control the crawl process."}, 500)
+            else:
+                self._json(self.jobs.status(), 202)
+            return
+        self._settings(self.path.removeprefix("/api/settings/"), data)
+
+    def do_GET(self) -> None:
+        path = urlparse(self.path).path
+        if path == "/api/setup":
+            self._json({"state": "ready"})
+            return
+        if path == "/api/jobs":
+            self._json({**self.jobs.status(), "token": self.token})
+            return
+        if path == "/api/jobs/resume":
+            from crawlme.logging.config import LOG_LEVELS
+            from dashboard.reader import list_runs
+            from scripts.wizard.session import session_options
+
+            self._json(
+                {
+                    "runs": list_runs(self.results_dir, resumable_only=True),
+                    "sessions": session_options(),
+                    "levels": LOG_LEVELS,
+                    "token": self.token,
+                }
+            )
+            return
+        if path == "/api/crawl-options":
+            from dashboard.crawls import options
+
+            self._json({"data": options(), "token": self.token})
+            return
+        if path.startswith("/api/settings/"):
+            self._settings(path.removeprefix("/api/settings/"))
+            return
         if not path.startswith("/api/"):
             super().do_GET()
             return
+        from dashboard import reader
+
         try:
-            if path == "/api/runs":
+            if path == "/api/version":
+                try:
+                    installed = version("crawl-me-maybe")
+                except PackageNotFoundError:
+                    installed = None
+                self._json({"version": installed})
+            elif path == "/api/runs":
                 self._json({"runs": reader.list_runs(self.results_dir)})
             elif path.startswith("/api/run/"):
                 parts = path.removeprefix("/api/run/").split("/")
@@ -53,21 +262,6 @@ class Handler(SimpleHTTPRequestHandler):
         except (sqlite3.Error, json.JSONDecodeError, IndexError) as e:
             self._json({"error": str(e)}, status=500)
 
-    def _json(self, payload: dict[str, Any], status: int = 200) -> None:
-        body = json.dumps(payload, ensure_ascii=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        # Results are re-read on every request: a run that is still
-        # going should not be shown from a cache that predates it.
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def log_message(self, fmt: str, *args: Any) -> None:
-        stamp = datetime.now(timezone.utc).strftime("%H:%M:%S")
-        sys.stderr.write(f"{stamp} {fmt % args}\n")
-
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -75,17 +269,25 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
 
-    results = Path(args.results_dir)
-    if not results.is_dir():
+    results = Path(args.results_dir).absolute()
+    if sys.version_info < (3, 10):  # noqa: UP036
+        print("The dashboard requires Python 3.10 or newer.", file=sys.stderr)
+        return 2
+    if results.exists() and not results.is_dir():
         print(f"no results directory at {results}", file=sys.stderr)
         return 2
     Handler.results_dir = results
+    # Resolve project-relative presets in the same directory as crawl jobs.
+    os.chdir(ROOT)
 
-    n = len(reader.list_runs(results))
+    ready = bootstrap.installed()
+    if not ready and bootstrap.project_ready():
+        bootstrap.launch_project(args.port, results)
+
     # Loopback only.  A run database holds whatever a logged-in session
     # could see, so this is not something to expose on a network.
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+        server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler if ready else SetupHandler)
     except OSError as e:
         if e.errno != errno.EADDRINUSE:
             raise
@@ -98,13 +300,18 @@ def main() -> int:
             file=sys.stderr,
         )
         return 2
-    print(f"dashboard on http://127.0.0.1:{server.server_port}  ({n} runs in {results})")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print("\nbye")
-    finally:
-        server.server_close()
+    port = server.server_port
+    if not ready:
+        SetupHandler.installer = bootstrap.Installer(server.shutdown)
+    print(f"dashboard on http://127.0.0.1:{port}", flush=True)
+    with server:
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            print("\nbye")
+            return 0
+    if not ready:
+        bootstrap.launch_project(port, results)
     return 0
 
 
