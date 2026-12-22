@@ -1,5 +1,22 @@
 #new-crawl textarea { line-height: 1.5; resize: vertical; }
-#new-crawl details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
+#new-crawl .form-section {
+  margin-top: 22px;
+  border: 0;
+}
+#new-crawl .section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 0;
+  padding: 0;
+}
+#new-crawl .section-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
 .check-row:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0 22px; }
 #jobs { max-width: 760px; overflow-wrap: anywhere; }
 #job-goal { white-space: pre-wrap; }
@@ -26,7 +43,6 @@
 #preset-status { font-size: 14px; overflow-wrap: anywhere; }
 #preset-status:empty { display: none; }
 #preset-status.error { color: #ad3344; }
-#preset-saving { border-top: 1px solid var(--line); margin-top: 16px; }
 #preset-saving + input { margin: 10px 0 0 28px; width: calc(100% - 28px); }
 #update-name, #preset-sessions + span { overflow-wrap: anywhere; }
 

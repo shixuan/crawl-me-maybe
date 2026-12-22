@@ -194,7 +194,7 @@
 <form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
   <h2>new crawl</h2>
   <fieldset disabled>
-    <h3>setup</h3>
+    <h3 class="form-section section-title">setup</h3>
     <div class="field-heading">
       <label for="preset-trigger">preset</label>
       <button type="button" class="text-button" id="manage-presets" aria-haspopup="dialog">manage</button>
@@ -217,14 +217,14 @@
       <div class="check-row"></div>
       <p class="hint">Leave unchecked to use the default sources. Expansion requires a configured <a href="#/settings/model">model</a>.</p>
     </fieldset>
-    <fieldset>
-      <legend>sessions</legend>
+    <fieldset class="form-section">
+      <legend class="section-title">sessions</legend>
       <label class="check" hidden><input id="preset-sessions" type="checkbox"> <span></span></label>
       <div class="check-row" id="crawl-sessions"></div>
       <p class="hint">Leave all unchecked for automatic lookup. Select files to override or <a href="#/settings/sessions">create a session</a>.</p>
     </fieldset>
-    <details>
-      <summary>budgets and limits</summary>
+    <details class="form-section">
+      <summary class="section-title">budgets and limits</summary>
       <label class="check"><input name="draining" type="checkbox"> drain the frontier without a page limit</label>
       <div class="settings-grid">
         <label>pages<input name="page-budget" type="number"></label>
@@ -236,8 +236,8 @@
       </div>
       <p class="hint">Blank limits use the values shown. Set pages per domain to 0 for no per-domain limit.</p>
     </details>
-    <details>
-      <summary>sources and analysis</summary>
+    <details class="form-section">
+      <summary class="section-title">sources and analysis</summary>
       <div class="settings-grid">
         <label>allowed domains<input name="allowed-domains" placeholder="example.com, example.org"></label>
         <label>published since<input name="since" placeholder="1 week or 2026-08-01"></label>
@@ -247,20 +247,22 @@
         <label>log level<select name="log-level"></select></label>
         <label>characters per page<input name="analyzer-max-chars" type="number"></label>
       </div>
-      <label class="check"><input name="recall" type="checkbox"> keep rejected candidates at the back of the queue</label>
-      <label class="check"><input name="ignore-robots" type="checkbox"> ignore robots.txt</label>
     </details>
-    <div id="preset-saving" role="radiogroup" aria-labelledby="saving-title">
-      <h3 id="saving-title">save your configs?</h3>
+    <fieldset class="form-section" id="preset-saving">
+      <legend class="section-title">save your configs?</legend>
       <label class="check"><input type="radio" name="saving" value="none" checked> run without saving</label>
       <label class="check" hidden>
         <input type="radio" name="saving" value="update">
         <span>update current preset (<span id="update-name"></span>)</span>
       </label>
       <label class="check"><input type="radio" name="saving" value="new"> save as a new preset</label>
-    </div>
+    </fieldset>
     <input name="save-preset" aria-label="new preset name" placeholder="enter preset name" required
            pattern=".*\S.*" hidden disabled>
+    <fieldset class="form-section">
+      <legend class="section-title">site rules</legend>
+      <label class="check"><input name="ignore-robots" type="checkbox"> ignore robots.txt</label>
+    </fieldset>
   </fieldset>
   <footer>
     <span role="status">loading…</span>

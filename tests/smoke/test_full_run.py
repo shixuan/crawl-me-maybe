@@ -362,6 +362,40 @@ def test_form_rules(dashboard_page):
 
 
 @pytest.mark.browser
+def test_crawl_defaults(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    defaults = {"fetcher": "auto", "analysis": "off", "dedup": "on", "log-level": "INFO"}
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["choice_defaults"] = defaults
+        route.fulfill(json=data)
+
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/jobs", lambda route: route.fulfill(status=400, json={"error": "Test stopped"}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    form.locator("summary", has_text="sources and analysis").click()
+    for name, value in defaults.items():
+        expect(form.locator(f"#{name}-trigger")).to_have_text(value)
+    form.locator("#analysis-trigger").click()
+    form.locator('#analysis-choices [data-value="on"]').click()
+    defaults["log-level"] = "DEBUG"
+    form.dispatch_event("revisit")
+    expect(form.locator("#log-level-trigger")).to_have_text("DEBUG")
+    expect(form.locator("#analysis-trigger")).to_have_text("on")
+    form.locator('[name="prompt"]').fill("Find workshops")
+    form.locator('[name="seeds"]').fill("https://example.org")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["analysis"] == "on"
+    assert not {"log-level", "fetcher", "dedup"} & payload.keys()
+
+
+@pytest.mark.browser
 def test_crawl_preset(dashboard_page):
     from playwright.sync_api import expect
 
@@ -370,6 +404,7 @@ def test_crawl_preset(dashboard_page):
     def options(route):
         data = route.fetch().json()
         data["data"]["presets"] = ["demo"]
+        data["data"]["choice_defaults"]["analysis"] = "on"
         route.fulfill(json=data)
 
     preset = {
@@ -389,6 +424,7 @@ def test_crawl_preset(dashboard_page):
     picker.get_by_role("combobox").click()
     picker.get_by_role("option", name="demo").click()
     expect(form.locator('[name="prompt"]')).to_have_value(preset["prompt"])
+    expect(form.locator("#analysis-trigger")).to_have_text("off")
     expect(form.locator('[name="page-budget"]')).to_be_disabled()
     skip = form.get_by_role("radio", name="Run without saving")
     update = form.locator('[name="saving"][value="update"]')
@@ -420,6 +456,7 @@ def test_crawl_preset(dashboard_page):
     picker.get_by_role("option", name="no preset").click()
     expect(form.locator('[name="prompt"]')).to_have_value("")
     expect(form.locator('[name="page-budget"]')).to_be_enabled()
+    expect(form.locator("#analysis-trigger")).to_have_text("on")
     expect(update).to_be_hidden()
     expect(skip).to_be_checked()
     expect(save).to_be_hidden()

@@ -27,7 +27,7 @@ _LIMITS = {
     "domain-budget": "domain_budget",
     "analyzer-max-chars": "analyzer_max_chars",
 }
-_SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots", "recall": "recall"}
+_SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots"}
 _CHOICES = {
     "fetcher": ("auto", "browser"),
     "analysis": ("on", "off"),
@@ -50,6 +50,15 @@ _FIELDS = {
 _ALLOWED = _FIELDS.union(_LIMITS, _CHOICES, _SWITCHES)
 
 
+def _choice_values(cfg: Settings) -> dict[str, str]:
+    return {
+        "fetcher": cfg.fetcher,
+        "analysis": "on" if cfg.analysis_enabled else "off",
+        "dedup": "on" if cfg.dedup_enabled else "off",
+        "log-level": cfg.log_level.upper(),
+    }
+
+
 def options() -> dict[str, Any]:
     settings = Settings(_env_file=ROOT / ".env")  # type: ignore[call-arg]  # BaseSettings runtime argument
     return {
@@ -58,6 +67,7 @@ def options() -> dict[str, Any]:
         "presets": preset.names(),
         "limits": {flag: {**rules(field), "default": getattr(settings, field)} for flag, field in _LIMITS.items()},
         "choices": _CHOICES,
+        "choice_defaults": _choice_values(settings),
         "switches": {flag: getattr(settings, field) for flag, field in _SWITCHES.items()},
     }
 
@@ -71,10 +81,7 @@ def _preset_form(cfg: Settings) -> dict[str, Any]:
         "session": cfg.browser_storage_state,
         "since": cfg.since or "",
         "allowed-domains": ", ".join(cfg.allowed_domains or []),
-        "fetcher": cfg.fetcher,
-        "analysis": "on" if cfg.analysis_enabled else "off",
-        "dedup": "on" if cfg.dedup_enabled else "off",
-        "log-level": cfg.log_level,
+        **_choice_values(cfg),
         **{flag: getattr(cfg, field) for flag, field in _LIMITS.items()},
         **{flag: getattr(cfg, field) for flag, field in _SWITCHES.items()},
     }

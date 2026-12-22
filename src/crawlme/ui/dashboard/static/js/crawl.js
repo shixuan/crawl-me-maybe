@@ -37,7 +37,6 @@ function buildOptions(form, defaults) {
   }
   for (const [name, values] of Object.entries(defaults.choices)) {
     const select = form.elements[name];
-    select.add(new Option("default", ""));
     for (const value of values) select.add(new Option(value, value));
     selects.set(select, bindSelect(select));
   }
@@ -97,10 +96,7 @@ function bindCrawlForm(form, defaults) {
         if (input.type === "number") {
           input.placeholder = value ?? defaults.limits[input.name].default;
         }
-        if (selects.has(input)) {
-          input.options[0].text = presetName ? "use preset" : "default";
-          selects.get(input)();
-        }
+        selects.get(input)?.();
       }
     }
     saving.querySelector('[value="update"]').closest("label").hidden = !presetName;
@@ -117,11 +113,27 @@ function bindCrawlForm(form, defaults) {
   }
 
   function reset() {
-    fill(defaults.switches);
+    fill({ ...defaults.switches, ...defaults.choice_defaults });
+  }
+
+  function refreshDefaults(next) {
+    for (const [select, sync] of selects) {
+      if (!form.elements.preset.value && select.value === defaults.choice_defaults[select.name]) {
+        select.value = next.choice_defaults[select.name];
+        sync();
+      }
+    }
+    defaults = next;
+    listSessions(next.sessions);
   }
 
   async function read(data = new FormData(form)) {
     const options = Object.fromEntries(data);
+    if (!options.preset) {
+      for (const [name, value] of Object.entries(defaults.choice_defaults)) {
+        if (options[name] === value) delete options[name];
+      }
+    }
     if (options.saving === "update") options["update-preset"] = "on";
     delete options.saving;
     for (const name of Object.keys(defaults.switches)) {
@@ -147,7 +159,7 @@ function bindCrawlForm(form, defaults) {
 
   listSessions(defaults.sessions);
   reset();
-  return { fill, reset, read, listSessions, clearSaving };
+  return { fill, reset, read, refreshDefaults, clearSaving };
 }
 
 const PRESET_PAGE_SIZE = 20;
@@ -318,16 +330,24 @@ function bindPresets(form, crawl, names, request) {
   return list;
 }
 
+async function loadOptions() {
+  const result = await crawlOptions();
+  if (!result.data.choice_defaults) {
+    throw new Error("Restart the dashboard and refresh this page to load crawl defaults.");
+  }
+  return result;
+}
+
 export function initCrawl() {
   return bindForm("#new-crawl", async (form, fields, message) => {
-    let { token, data: initial } = await crawlOptions();
+    let { token, data: initial } = await loadOptions();
     const crawl = bindCrawlForm(form, initial);
     const list = bindPresets(form, crawl, initial.presets, (...args) => managePreset(token, ...args));
     message("");
     form.addEventListener("revisit", () => {
-      crawlOptions().then(result => {
+      loadOptions().then(result => {
         token = result.token;
-        crawl.listSessions(result.data.sessions);
+        crawl.refreshDefaults(result.data);
         list(result.data.presets);
       }).catch(error => message(error.message, true));
     });

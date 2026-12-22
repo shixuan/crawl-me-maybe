@@ -124,13 +124,28 @@ def test_limit_defaults(monkeypatch):
     assert data["limits"]["analyzer-max-chars"]["minimum"] is None
 
 
+def test_choice_defaults(monkeypatch):
+    monkeypatch.setenv("FETCHER", "browser")
+    monkeypatch.setenv("ANALYSIS_ENABLED", "false")
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+    monkeypatch.setenv("DEDUP_ENABLED", "false")  # Task-only settings ignore the environment.
+    assert options()["choice_defaults"] == {
+        "fetcher": "browser",
+        "analysis": "off",
+        "dedup": "on",
+        "log-level": "WARNING",
+    }
+
+
 def test_disabled_switches(monkeypatch, tmp_path):
     monkeypatch.setenv("EXPAND_SEEDS", "true")
     switches = options()["switches"]
     assert switches["expand-seeds"]
     fields = {"prompt": "news", "seeds": "https://example.org"}
     args = arguments({**fields, **dict.fromkeys(switches, "off")}, tmp_path)
-    for flag in ("expand-seeds", "ignore-robots", "recall"):
+    assert not switches["ignore-robots"]
+    assert "recall" not in switches
+    for flag in ("expand-seeds", "ignore-robots"):
         assert f"--no-{flag}" in args
     assert "--no-draining" not in args
 
