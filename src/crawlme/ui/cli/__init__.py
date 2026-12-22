@@ -92,12 +92,9 @@ def main() -> None:
     )
     run_p.add_argument(
         "--fetcher",
-        choices=["http", "browser"],
+        choices=["auto", "browser"],
         default=None,
-        help=(
-            "Force one way of fetching. Left alone, each address takes the cheaper "
-            "route its platform allows; 'browser' puts the whole run through one"
-        ),
+        help="'auto' selects HTTP or browser by URL. 'browser' renders every page.",
     )
     run_p.add_argument(
         "--session",

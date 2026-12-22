@@ -104,8 +104,8 @@ class Settings(BaseSettings):
     fetch_timeout_connect: RuntimeOption[float] = 10.0
     fetch_timeout_read: RuntimeOption[float] = 30.0
     fetch_max_retries: RuntimeOption[int] = 3
-    # "http" dispatches per platform; "browser" renders every candidate.
-    fetcher: SharedOption[Literal["http", "browser"]] = "http"
+    # "auto" dispatches per platform; "browser" renders every candidate.
+    fetcher: SharedOption[Literal["auto", "browser"]] = "auto"
     # Playwright storage-state paths; empty uses an anonymous context.
     browser_storage_state: SharedOption[Annotated[list[str], NoDecode, BeforeValidator(_session_paths)]] = []
 

@@ -174,7 +174,7 @@ def test_session_browser(_installed, tmp_path):
     session = tmp_path / "state.json"
     session.write_text('{"cookies": [{"name": "s", "value": "x"}], "origins": []}')
     state = str(session)
-    argv = ["crawl", "run", "test prompt", "--seeds", "https://example.com", "--session", state]
+    argv = ["crawl", "run", "test prompt", "--seeds", "https://example.com", "--session", state, "--fetcher", "auto"]
     with patch("sys.argv", argv):
         with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:

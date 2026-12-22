@@ -172,7 +172,7 @@ Name the fields you want in the prompt, such as “shop, offer and deadline”. 
 | `--depth-limit` | `5` | Maximum candidate depth, starting at `0` for seeds |
 | `--since` | none | Publication cutoff, e.g. `"2 weeks"` or `2026-08-01`, overriding any cutoff inferred from the prompt |
 | `--draining` | off | Disable the page limit. Other budgets and stop conditions still apply |
-| `--fetcher` | per URL | `http` uses HTTP with automatic platform rendering. `browser` renders everything |
+| `--fetcher` | `auto` | `auto` selects HTTP or browser by URL. `browser` renders everything |
 | `--session` | automatic | Load [saved sessions](#using-saved-sessions) for required platforms or supply one or more files |
 | `--ignore-robots` | off | Bypass robots.txt rules and requested delays |
 | `--max-relevant` | `0` | Relevant-page target before grouping (`0` disables). In-flight analysis may overshoot |

@@ -29,7 +29,7 @@ _LIMITS = {
 }
 _SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots", "recall": "recall"}
 _CHOICES = {
-    "fetcher": ("http", "browser"),
+    "fetcher": ("auto", "browser"),
     "analysis": ("on", "off"),
     "dedup": ("on", "off"),
     "log-level": LOG_LEVELS,

@@ -137,7 +137,7 @@ def test_checkpoint_resume(tmp_path, interrupt, legacy):
         "LLM_CONCURRENCY": "1",
         "FETCH_CONCURRENCY": "1",
         "ANALYSIS_ENABLED": "true",
-        "FETCHER": "http",
+        "FETCHER": "auto",
         "EXPAND_SEEDS": "false",
         "HTTP_PROXY": "",
         "HTTPS_PROXY": "",
