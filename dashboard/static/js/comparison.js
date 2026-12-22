@@ -31,7 +31,7 @@ export function createComparison(onChange) {
     $("#baseline-name").textContent = candidate.task_id || candidate.run;
     const request = new AbortController();
     comparisonRequest = request;
-    $("#source-count").textContent = "Comparing…";
+    $("#source-count").textContent = "comparing…";
     let data;
     try {
       data = await fetchRun(candidate.run, candidate.goal_id, request.signal);
@@ -65,7 +65,7 @@ export function createComparison(onChange) {
         info.type = "button";
         info.className = "info-button";
         info.textContent = "i";
-        info.setAttribute("aria-label", `Show prompt for ${r.task_id || r.run}`);
+        info.setAttribute("aria-label", `show prompt for ${r.task_id || r.run}`);
         const prompt = document.createElement("div");
         prompt.className = "info-tip field-label";
         prompt.setAttribute("role", "tooltip");

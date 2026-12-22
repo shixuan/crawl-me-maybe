@@ -7,10 +7,6 @@
 
 .goal-label {
   display: block;
-  font-family: var(--rounded);
-  font-weight: 700;
-  font-size: 12px;
-  letter-spacing: .04em;
   color: var(--muted);
 }
 
@@ -80,6 +76,19 @@
   corner-shape: superellipse(1.2);
 }
 
+.text-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent-deep);
+  font: 600 14px var(--rounded);
+  cursor: pointer;
+  text-decoration: none;
+}
+.text-button:hover { text-decoration: underline; }
+
+.hint a { color: var(--accent-deep); }
+
 .action {
   font: 600 13px var(--rounded);
   padding: 7px 14px;
@@ -99,6 +108,15 @@
   transform: translateY(-1px);
 }
 .action:active { transform: translateY(0); box-shadow: var(--shadow); }
+
+:is(.installer, .settings) .action, .empty .action { padding: 11px 24px; font-size: 15px; }
+.action:disabled {
+  background: var(--control);
+  color: #686870;
+  cursor: default;
+  transform: none;
+  box-shadow: none;
+}
 
 dialog header .action { width: 28px; height: 28px; padding: 0; border-radius: 50%; }
 .open { font-size: 12px; line-height: inherit; padding: 3px 12px; }
@@ -133,24 +151,38 @@ select.select-source { display: none; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-details.dropdown > summary { list-style: none; }
-details.dropdown > summary::-webkit-details-marker { display: none; }
+details > summary { list-style: none; }
+details > summary::-webkit-details-marker { display: none; }
 .dropdown > .action { padding-right: 30px; }
 .dropdown > .select:not(.no-options) {
   appearance: none;
   padding-right: 42px;
 }
+details:not(.dropdown) > summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+}
+details:not(.dropdown) > summary::before,
 .dropdown:has(> :where(.select:not(.no-options), .action))::after {
   content: "";
+  width: 12px;
+  height: 8px;
+  pointer-events: none;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+details:not(.dropdown) > summary::before {
+  flex: none;
+  background-color: var(--accent);
+}
+details:not(.dropdown)[open] > summary::before { transform: rotate(180deg); }
+.dropdown:has(> :where(.select:not(.no-options), .action))::after {
   position: absolute;
   right: 16px;
   top: 50%;
   transform: translateY(-50%);
-  width: 12px;
-  height: 8px;
-  pointer-events: none;
   background-color: var(--muted);
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 .dropdown:has(> .action)::after {
   right: 12px;
@@ -224,9 +256,13 @@ details.dropdown > summary::-webkit-details-marker { display: none; }
   color: var(--muted);
 }
 
-.field input { accent-color: var(--accent); width: 15px; height: 15px; cursor: pointer; }
 
-#only-with-results {
+input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
   appearance: none;
   border: 1px solid var(--muted);
   border-radius: 3px;
@@ -235,21 +271,37 @@ details.dropdown > summary::-webkit-details-marker { display: none; }
   place-content: center;
 }
 
-#only-with-results:checked {
+.field input { width: 15px; height: 15px; }
+input[type="radio"] { border-radius: 50%; }
+
+input:is([type="checkbox"], [type="radio"]):checked {
   border-color: var(--accent);
   background: var(--accent);
 }
 
-#only-with-results:checked::after {
+input[type="checkbox"]:checked::after {
   content: "";
   width: 4px;
   height: 8px;
-  border: solid #fff;
+  border: solid var(--on-accent);
   border-width: 0 2px 2px 0;
   transform: translateY(-1px) rotate(45deg);
 }
 
-#only-with-results:focus-visible {
+input[type="radio"]:checked::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--on-accent);
+}
+
+input:is([type="checkbox"], [type="radio"]):disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
+input:is([type="checkbox"], [type="radio"]):focus-visible {
   outline: 2px solid var(--accent-deep);
   outline-offset: 3px;
 }

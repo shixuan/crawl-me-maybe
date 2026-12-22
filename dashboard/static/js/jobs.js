@@ -25,7 +25,7 @@ function bindResume(panel, refresh) {
     const available = Object.entries(data.sessions);
     const saved = available.filter(([, item]) => item.exists);
     replaceSessions.checked = false;
-    original.textContent = files.length ? "" : "No sessions used";
+    original.textContent = files.length ? "" : "no sessions used";
     for (const file of files) {
       const match = available.find(([, item]) => item.path === file.path);
       const line = document.createElement("span");
@@ -60,7 +60,7 @@ function bindResume(panel, refresh) {
     fields.disabled = button.disabled = true;
     fields.hidden = true;
     status.classList.remove("error");
-    status.textContent = "Checking saved runs…";
+    status.textContent = "checking saved runs…";
     try {
       const data = await resumeOptions();
       if (request !== sequence) return;
@@ -72,7 +72,7 @@ function bindResume(panel, refresh) {
       const selected = task.value;
       task.replaceChildren(...data.runs.map(run =>
         new Option([when(run.started), run.task_id, run.prompt.slice(0, 80)].join(" · "), run.task_id)));
-      level.replaceChildren(new Option("Keep it as is", ""), ...data.levels.map(value => new Option(value)));
+      level.replaceChildren(new Option("keep it as is", ""), ...data.levels.map(value => new Option(value)));
       if (data.runs.some(run => run.task_id === selected)) task.value = selected;
       fields.hidden = fields.disabled = false;
       task.onchange = () => showSessions(data);
@@ -92,7 +92,7 @@ function bindResume(panel, refresh) {
     if (button.disabled) return;
     const session = replaceSessions.checked ? new FormData(form).getAll("session") : [];
     fields.disabled = button.disabled = true;
-    status.textContent = "Resuming…";
+    status.textContent = "resuming…";
     try {
       await resumeJob(token, { task: task.value, "log-level": level.value, session });
       panel.open = false;
@@ -116,7 +116,7 @@ export function initJobs() {
   const stop = page.querySelector("#stop-job");
   const results = page.querySelector("#job-results");
   const resume = page.querySelector("#resume-panel");
-  const showLog = bindLog(page, "Job output", { color: true });
+  const showLog = bindLog(page, "job output", { color: true });
   let timer;
   let sequence = 0;
   let lastFinished;
@@ -131,8 +131,8 @@ export function initJobs() {
     page.querySelector("#job-pages").parentElement.hidden = dedup;
     page.querySelector("#job-tokens").parentElement.hidden = dedup;
     page.querySelector("#job-goal").textContent = job.prompt;
-    page.querySelector("#job-pages-label").textContent = replay ? "Pages analysed" : "Pages fetched";
-    page.querySelector("#job-tokens-label").textContent = replay ? "Analysis tokens" : "Tokens";
+    page.querySelector("#job-pages-label").textContent = replay ? "pages analysed" : "pages fetched";
+    page.querySelector("#job-tokens-label").textContent = replay ? "analysis tokens" : "tokens";
     stop.textContent = action ? "stop " + job.command : "stop crawl";
     page.querySelector("#job-stats").hidden = !job.task_id;
     page.querySelector("#job-task").textContent = job.task_id || "";
@@ -140,8 +140,8 @@ export function initJobs() {
     page.querySelector("#job-pages").textContent = (replay ? job.analyzed : job.pages_fetched)?.toLocaleString() ?? "—";
     page.querySelector("#job-tokens").textContent = job.tokens_used?.toLocaleString() ?? "—";
     status.textContent = action ? {
-      running: dedup ? "Grouping duplicate items…" : "Replaying saved pages…",
-      stopping: `Stopping ${job.command}…`,
+      running: dedup ? "grouping duplicate items…" : "replaying saved pages…",
+      stopping: `stopping ${job.command}…`,
       interrupted: dedup ? "Dedup stopped." : "Replay stopped. Run replay again to process remaining pages.",
       completed: `${action} finished.`,
       failed: `${action} failed. Check the output below.`,
@@ -149,9 +149,9 @@ export function initJobs() {
       idle: "No jobs started from this dashboard yet.",
       running: {
         CREATED: "Preparing the crawl. Stopping before the first checkpoint may require a new crawl.",
-        RUNNING: "Crawling…",
-      }[job.task_state] || "Starting crawl…",
-      stopping: "Stopping crawl…",
+        RUNNING: "crawling…",
+      }[job.task_state] || "starting crawl…",
+      stopping: "stopping crawl…",
       interrupted: job.task_state === "CREATED"
         ? "Stopped during startup. Check for a saved checkpoint below."
         : "Crawl stopped. Only runs with a saved checkpoint can be resumed below.",

@@ -16,7 +16,7 @@ function bindSeeds(form, items, file) {
     seeds.hidden = seeds.disabled = !!selected;
     name.hidden = !selected;
     name.textContent = selected?.name ?? "";
-    choose.textContent = selected ? "Remove file" : "Choose JSON file";
+    choose.textContent = selected ? "remove file" : "choose JSON file";
     platforms.hidden = !expand.checked || !!selected || !!seeds.value.trim();
     for (const input of platforms.querySelectorAll("input")) input.disabled = platforms.hidden;
   }
@@ -44,7 +44,7 @@ function buildOptions(form, defaults) {
   }
   for (const [name, values] of Object.entries(defaults.choices)) {
     const select = form.elements[name];
-    select.add(new Option("Default", ""));
+    select.add(new Option("default", ""));
     for (const value of values) select.add(new Option(value, value));
     selects.set(select, bindSelect(select));
   }

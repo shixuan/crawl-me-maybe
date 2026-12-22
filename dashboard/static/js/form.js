@@ -13,7 +13,7 @@ export async function bindForm(selector, load) {
   async function run() {
     const data = submit ? new FormData(form) : null;
     fields.disabled = button.disabled = true;
-    message(submit ? "" : "Loading…");
+    message(submit ? "" : "loading…");
     try {
       if (submit) await submit(data);
       else submit = await load(form, fields, message);

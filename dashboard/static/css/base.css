@@ -85,12 +85,21 @@ input, textarea, [contenteditable] { caret-color: auto; }
   padding: 20px 22px;
 }
 
-.card-title {
-  margin: 0 0 14px;
-  font-family: var(--rounded);
-  font-weight: 700;
-  font-size: 15px;
-  letter-spacing: .01em;
+/* Heading sizes are shared across pages, dialogs and generated cards. */
+h2 {
+  margin: 0;
+  font: 700 22px/1.3 var(--rounded);
+}
+
+.card-title, .result-title {
+  margin: 0;
+  font: 700 18px/1.35 var(--rounded);
+}
+
+.card-title { margin-bottom: 14px; }
+
+.goal-label, .field-name, #drawer nav h2, .result summary {
+  font: 700 13px/1.4 var(--rounded);
 }
 
 .empty, .loading {

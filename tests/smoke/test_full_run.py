@@ -460,3 +460,38 @@ def test_preset_pages(dashboard_page):
     rows.get_by_role("button", name="load item040").click()
     expect(picker.get_by_role("combobox")).to_have_text("item040")
     expect(page.locator('#new-crawl [name="prompt"]')).to_have_value("item040")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width", [390, 1280])
+def test_form_styles(dashboard_page, width):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(page.url.split("#")[0] + "#/new")
+    expect(page.locator("#preset-trigger")).to_be_visible()
+
+    def typography(selector):
+        values = page.locator(selector).evaluate_all(
+            """nodes => nodes.map(node => {
+              const s = getComputedStyle(node);
+              return [s.fontFamily, s.fontSize, s.fontWeight, s.color, s.textDecorationLine].join('|');
+            })"""
+        )
+        assert len(set(values)) == 1, selector
+        return values[0]
+
+    headings = typography(".settings h3, .settings summary, .settings fieldset:not(.choice-field) > legend")
+    labels = typography(".settings label:not(.check), .settings .choice-field legend")
+    choices = typography(".settings .check")
+    hints = typography(".settings .hint, .settings small")
+    assert "|16px|700|" in headings
+    assert "|14px|600|" in labels
+    assert "|14px|500|" in choices
+    assert "|13px|500|" in hints
+    page.locator('label[for="preset-trigger"]').click()
+    expect(page.locator("#preset-choices")).to_be_visible()
+    typography(".settings .select, .settings .select-option, .settings textarea")
+    page.mouse.move(0, 0)
+    assert typography(".job-actions a[href='#/new'], #manage-presets, #choose-seeds").endswith("|none")

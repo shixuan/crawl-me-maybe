@@ -82,10 +82,10 @@ export function initSessions() {
     showMethod(!!data.port && (running || state === "failed"));
     status.classList.toggle("error", state === "failed");
     status.textContent = {
-      opening: data.desktop ? "Opening Chrome or Edge…" : data.port ? "Connecting…" : "Opening browser…",
+      opening: data.desktop ? "opening Chrome or Edge…" : data.port ? "connecting…" : "opening browser…",
       waiting: "Finish logging in, then choose save.",
-      saving: "Saving session…",
-      cancelling: "Cancelling…",
+      saving: "saving session…",
+      cancelling: "cancelling…",
       cancelled: "Cancelled. No changes saved.",
       saved: "Saved " + (platforms[data.source]?.path || ""),
       failed: failure(data),

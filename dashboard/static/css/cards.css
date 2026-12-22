@@ -21,7 +21,7 @@
   padding: 18px 0;
 }
 .result-group .result:hover { transform: none; }
-.group-more > summary { cursor: pointer; padding: 12px 0; }
+.group-more > summary { padding: 12px 0; }
 
 .result-ended {
   position: relative;
@@ -33,7 +33,7 @@
 
 /* A background mark, below all content and outside pointer hit testing. */
 .result-ended::before {
-  content: "ALREADY OVER";
+  content: "already over";
   position: absolute;
   inset: 0;
   display: flex;
@@ -53,10 +53,6 @@
 .result-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
 
 .result-title {
-  margin: 0;
-  font-family: var(--rounded);
-  font-weight: 700;
-  font-size: 17px;
   flex: 1;
   min-width: 200px;
 }
@@ -118,30 +114,7 @@
 .result-group > .summary:not(:empty) { margin-bottom: 16px; }
 
 .source-evidence { margin-top: 12px; }
-.source-evidence > summary {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: fit-content;
-  font-family: var(--rounded);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  list-style: none;
-}
-.source-evidence > summary::-webkit-details-marker { display: none; }
-.source-evidence > summary svg {
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: var(--accent-wash);
-  fill: none;
-  stroke: var(--accent-deep);
-  stroke-width: 2.5;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.source-evidence[open] > summary svg { transform: rotate(90deg); }
+.source-evidence > summary { width: fit-content; }
 
 /* Fields and the page text each one was checked against. */
 .fields { margin: 14px 0 0; display: grid; gap: 9px; }
@@ -153,13 +126,7 @@
   box-shadow: var(--shadow);
 }
 
-.field-name {
-  font-family: var(--rounded);
-  font-weight: 700;
-  font-size: 12px;
-  letter-spacing: .04em;
-  color: var(--accent-deep);
-}
+.field-name { color: var(--accent-deep); }
 
 .field-value { margin-top: 1px; }
 

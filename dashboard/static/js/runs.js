@@ -92,7 +92,7 @@ function bindAction(command, actions, currentRun) {
     bindForm(`#${command}-form`, async (form, _, message) => {
       const { data, token } = await crawlOptions();
       const level = form.elements["log-level"];
-      level.replaceChildren(new Option("Default", ""), ...data.choices["log-level"].map(value => new Option(value)));
+      level.replaceChildren(new Option("default", ""), ...data.choices["log-level"].map(value => new Option(value)));
       bindSelect(level);
       if (replay) form.elements["analyzer-max-chars"].placeholder = data.analyzer_chars;
       message("");

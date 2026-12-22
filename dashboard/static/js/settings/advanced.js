@@ -4,10 +4,10 @@ import { bindForm } from "../form.js";
 
 function settingField(field) {
   const label = document.createElement("label");
-  label.textContent = field.label;
+  label.textContent = field.label.toLowerCase();
   const control = document.createElement(field.choices.length ? "select" : "input");
   if (field.choices.length) {
-    for (const choice of field.choices) control.add(new Option(choice || "Provider default", choice));
+    for (const choice of field.choices) control.add(new Option(choice || "provider default", choice));
     if (!field.choices.includes(field.value)) control.add(new Option(field.value, field.value));
   } else {
     control.type = "number";
@@ -27,7 +27,7 @@ export function initAdvanced() {
     for (const [title, group] of Object.entries(data)) {
       const section = document.createElement("fieldset");
       const legend = document.createElement("legend");
-      legend.textContent = title;
+      legend.textContent = title.toLowerCase();
       const grid = document.createElement("div");
       grid.className = "settings-grid";
       grid.append(...group.map(settingField));

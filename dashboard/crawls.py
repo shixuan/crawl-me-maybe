@@ -16,12 +16,12 @@ from scripts.wizard.session import session_options
 
 # Only these inputs can cross the process boundary. The server owns all paths.
 _LIMITS = {
-    "page-budget": ("Pages", "max_pages"),
-    "token-budget": ("Tokens", "max_tokens"),
-    "time-budget": ("Seconds", "max_duration_sec"),
-    "max-relevant": ("Relevant pages", "max_relevant"),
-    "depth-limit": ("Link depth", "depth_limit"),
-    "domain-budget": ("Pages per domain", "domain_budget"),
+    "page-budget": ("pages", "max_pages"),
+    "token-budget": ("tokens", "max_tokens"),
+    "time-budget": ("seconds", "max_duration_sec"),
+    "max-relevant": ("relevant pages", "max_relevant"),
+    "depth-limit": ("link depth", "depth_limit"),
+    "domain-budget": ("pages per domain", "domain_budget"),
 }
 _SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots", "recall": "recall"}
 _CHOICES = {

@@ -24,7 +24,7 @@ function renderColors(log, text) {
 }
 
 // Keep the same log when a form retries loading after a lost connection.
-export function bindLog(container, label = "Installation log", { color = false } = {}) {
+export function bindLog(container, label = "installation log", { color = false } = {}) {
   let log = container.querySelector(".log-output pre");
   if (!log) {
     const output = document.createElement("div");

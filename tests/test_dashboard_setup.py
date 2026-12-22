@@ -38,7 +38,7 @@ def setup_client():
 def test_setup_access(setup_client):
     client = setup_client
     path = "/api/setup"
-    assert "Install crawl me maybe?" in client.get("/").text
+    assert "install crawl me maybe?" in client.get("/").text
     assert client.get("/api/runs").status_code == 404
     assert client.get(path, headers={"Host": "example.org"}).status_code == 403
     token = client.get(path).json()["token"]

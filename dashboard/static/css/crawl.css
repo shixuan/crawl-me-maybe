@@ -1,14 +1,10 @@
 #new-crawl textarea { line-height: 1.5; resize: vertical; }
-#new-crawl h3, #new-crawl summary { font: 700 16px var(--rounded); }
-#new-crawl h3 { margin: 20px 0 0; }
 #new-crawl details { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 16px; }
-#new-crawl summary { cursor: pointer; }
 .check-row:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0 22px; }
 #jobs { max-width: 760px; overflow-wrap: anywhere; }
 #job-goal { white-space: pre-wrap; }
 #jobs .log-output:has(pre:not([hidden])) { height: clamp(220px, 52svh, 640px); }
 
-.seed-input { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 #seed-name { overflow-wrap: anywhere; }
 
 #saved-presets li, #preset-pages:not([hidden]) {
@@ -46,7 +42,6 @@
 .job-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .job-actions [hidden] { display: none; }
 #resume-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
-#resume-panel summary { cursor: pointer; font: 700 16px var(--rounded); }
 
 /* Terminal foreground colors adjusted for the white log card. */
 #jobs :is(.ansi-31, .ansi-91) { color: #b52b43; }
@@ -57,7 +52,6 @@
 #jobs :is(.ansi-36, .ansi-96) { color: #006e85; }
 #jobs :is(.ansi-37, .ansi-90) { color: #68707c; }
 
-#resume-logins { margin-top: 20px; }
 #original-sessions { margin-top: 6px; }
 #resume-sessions, #resume-help { margin: 6px 0 0 28px; }
 #original-sessions .missing { color: #ad3344; }

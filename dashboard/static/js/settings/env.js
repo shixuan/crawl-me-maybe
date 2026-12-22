@@ -24,7 +24,7 @@ export function initEnv() {
       while (true) {
         showLog(snapshot.lines);
         if (snapshot.state !== "installing") break;
-        message("Installing…");
+        message("installing…");
         await new Promise(resolve => setTimeout(resolve, 700));
         snapshot = (await readSettings("env")).data;
       }
@@ -37,7 +37,7 @@ export function initEnv() {
     return async () => {
       const sources = [...fields.querySelectorAll("input:checked")].map(input => input.value);
       if (!sources.length) return message("Choose at least one source.", true);
-      message("Installing…");
+      message("installing…");
       showLog(["Starting installation…"]);
       try {
         const result = await writeSettings("env", token, { sources });

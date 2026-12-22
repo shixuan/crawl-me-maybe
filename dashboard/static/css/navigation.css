@@ -45,8 +45,6 @@
 
 [data-page][hidden] { display: none; }
 .page { max-width: 1240px; margin: 0 auto; }
-.page h2 { margin: 0; font: 700 22px var(--rounded); }
-.page a:not(.action) { color: var(--accent-deep); }
 .page code { overflow-wrap: anywhere; }
 
 /* Keep the page width unchanged when the drawer locks scrolling. */
@@ -70,13 +68,12 @@ html:has(#drawer[open]) { overflow: hidden; }
 
 #drawer[open] { display: flex; }
 #drawer header { padding: 0 8px; margin-bottom: 26px; }
-.drawer-title { color: var(--accent); font-size: 21px; font-weight: 700; }
+.drawer-title { color: var(--accent); }
 #drawer nav { display: grid; gap: 5px; padding-bottom: 24px; }
 #drawer h2 {
   margin: 14px 0 4px;
   padding: 20px 14px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
   color: var(--muted);
 }
 #drawer a {

@@ -13,16 +13,16 @@ function render({ state, python, lines, error }) {
   runtime.textContent = "Python " + python;
   showLog(lines);
   heading.textContent = {
-    idle: "Install crawl me maybe?",
-    failed: "Installation failed",
-    installing: "Installing crawl me maybe",
-    starting: "Installing crawl me maybe",
+    idle: "install crawl me maybe?",
+    failed: "installation failed",
+    installing: "installing crawl me maybe",
+    starting: "installing crawl me maybe",
   }[state];
   status.textContent = {
     idle: error || "",
     failed: "Check the log below and retry.",
-    installing: "Installing…",
-    starting: "Checking installation…",
+    installing: "installing…",
+    starting: "checking installation…",
   }[state];
 }
 
@@ -86,7 +86,7 @@ export async function ensureSetup() {
     snapshot = await readStatus(true);
   }
 
-  heading.textContent = "Installation complete";
+  heading.textContent = "installation complete";
   status.textContent = "Refresh to open the dashboard.";
   await waitForClick("refresh");
   location.reload();

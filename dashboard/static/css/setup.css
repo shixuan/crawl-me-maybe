@@ -9,7 +9,6 @@ body:has(.installer:not([hidden])) {
 }
 
 #setup { max-width: 560px; margin: 0 auto; }
-#setup h2 { font: 700 21px var(--rounded); margin: 0; }
 #runtime { color: var(--muted); font-size: 14px; }
 .log-output {
   height: 0;
@@ -41,11 +40,3 @@ body:has(.installer:not([hidden])) {
 
 #setup footer { display: flex; align-items: center; gap: 12px; }
 #status { flex: 1; font-size: 14px; }
-:is(.installer, .settings) .action { padding: 11px 24px; font-size: 15px; }
-:is(.installer, .settings) .action:disabled {
-  background: var(--control);
-  color: #686870;
-  cursor: default;
-  transform: none;
-  box-shadow: none;
-}

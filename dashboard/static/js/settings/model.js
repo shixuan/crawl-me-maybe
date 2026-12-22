@@ -14,7 +14,7 @@ export function initModel() {
 
     function updateOptions() {
       syncModel();
-      model.placeholder = provider.value ? "Choose or enter a model" : "openai/gpt-4o-mini";
+      model.placeholder = provider.value ? "choose or enter a model" : "openai/gpt-4o-mini";
       model.required = !!provider.value;
     }
 
@@ -26,7 +26,7 @@ export function initModel() {
       base.value = saved.base;
       key.value = "";
       key.disabled = remove.checked = false;
-      key.placeholder = saved.has_key ? "Key saved" : "No key saved";
+      key.placeholder = saved.has_key ? "key saved" : "no key saved";
       remove.closest("label").hidden = !saved.has_key;
     }
 

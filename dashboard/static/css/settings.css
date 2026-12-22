@@ -1,11 +1,20 @@
 .page.settings { max-width: 760px; }
 .settings fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
-.settings fieldset + fieldset { margin-top: 22px; border-top: 1px solid var(--line); }
-.settings legend { padding: 0 12px 0 0; font: 700 16px var(--rounded); }
+.settings fieldset + fieldset:not(.choice-field) { margin-top: 22px; border-top: 1px solid var(--line); }
+.settings :is(h3, legend, summary) {
+  font: 700 16px/1.4 var(--rounded);
+}
+.settings legend { padding: 0 12px 0 0; }
+.settings h3 { margin: 20px 0 0; }
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   column-gap: 20px;
+}
+.settings .choice-field { margin-top: 14px; }
+.settings label + fieldset:not(.choice-field) { margin-top: 20px; }
+.settings label, .settings .choice-field legend {
+  font: 600 14px/1.4 var(--rounded);
 }
 .settings .field-heading {
   display: flex;
@@ -20,11 +29,15 @@
   gap: 6px;
   margin-top: 14px;
   min-width: 0;
-  font: 600 14px var(--rounded);
 }
-.settings .check { display: flex; gap: 10px; align-items: center; }
+.settings .check {
+  font-weight: 500;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.settings .choice-field .check { margin-top: 8px; }
 .settings .check[hidden] { display: none; }
-.settings input:is([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; accent-color: var(--accent); }
 .settings input:not([type="checkbox"], [type="radio"]), .settings textarea, .settings .select {
   box-shadow: none;
   width: 100%;
@@ -33,13 +46,15 @@
   border-radius: var(--round-sm);
   padding-block: 10px;
   padding-left: 12px;
-  font: 600 16px var(--rounded);
-  color: var(--ink);
   background-color: var(--page);
+}
+.settings :is(input, textarea, .select, .select-option) {
+  font: 600 16px/1.35 var(--rounded);
+  color: var(--ink);
 }
 .settings input:not([type="checkbox"], [type="radio"], .select), .settings .no-options, .settings textarea { padding-right: 12px; }
 .settings :is(input, textarea, .select):focus-visible { outline: 2px solid var(--accent); }
-.settings .hint, .settings small { color: var(--muted); font-size: 13px; }
+.settings .hint, .settings small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .settings small { display: block; margin-top: 4px; }
 .settings footer { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
 .settings [role="status"] { flex: 1; font-size: 14px; overflow-wrap: anywhere; }
@@ -51,14 +66,5 @@
   #session-settings [role="status"]:empty { display: none; }
 }
 
-.text-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--accent-deep);
-  font: 600 14px var(--rounded);
-  cursor: pointer;
-}
-.text-button:hover { text-decoration: underline; }
 #login-help, #cdp-options { margin-top: 16px; }
 #login-options:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
