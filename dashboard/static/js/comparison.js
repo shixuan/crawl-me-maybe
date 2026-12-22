@@ -9,12 +9,12 @@ export function createComparison(onChange) {
   let baselineUrls = null;
   const $ = sel => document.querySelector(sel);
   let comparisonRequest = null;
-  let baseline = "";
+  let baseline = null;
 
   function resetComparison() {
     comparisonRequest?.abort();
     comparisonRequest = null;
-    baseline = "";
+    baseline = null;
     baselineUrls = null;
     $("#new-only").checked = false;
     $("#new-only").disabled = true;
@@ -22,27 +22,26 @@ export function createComparison(onChange) {
     $("#baseline-name").textContent = "";
   }
 
-  async function compareWith(run) {
+  async function compareWith(candidate) {
     const hadBaseline = baselineUrls !== null;
     resetComparison();
     if (hadBaseline) onChange({ baselineUrls: null, newOnly: false });
-    baseline = run;
-    $("#baseline-name").textContent = candidates.find(r => r.run === run)?.task_id || run;
-    if (!run) return;
+    if (!candidate) return;
+    baseline = candidate;
+    $("#baseline-name").textContent = candidate.task_id || candidate.run;
     const request = new AbortController();
     comparisonRequest = request;
     $("#source-count").textContent = "Comparing…";
     let data;
     try {
-      data = await fetchRun(run, null, request.signal);
+      data = await fetchRun(candidate.run, candidate.goal_id, request.signal);
     } catch (e) {
       if (comparisonRequest === request) $("#source-count").textContent = `Could not compare: ${e.message}`;
       return;
     }
     if (comparisonRequest !== request) return;
     baselineUrls = new Set(data.rows.flatMap(sourceUrls));
-    const urls = newSourceUrls(rows, baselineUrls);
-    $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
+    showCount();
     $("#new-only").disabled = false;
     $("#new-only").checked = true;
     onChange({ baselineUrls, newOnly: true });
@@ -59,7 +58,7 @@ export function createComparison(onChange) {
       select.type = "button";
       select.className = "run baseline-choice";
       select.innerHTML = `<span class="run-when">${escape(when(r.started))}</span><span class="run-sub run-id">${escape(r.task_id || r.run)}</span>`;
-      select.onclick = () => { dialog.close(); return compareWith(r.run); };
+      select.onclick = () => { dialog.close(); return compareWith(r); };
       row.append(select);
       if (r.prompt) {
         const info = document.createElement("button");
@@ -86,14 +85,20 @@ export function createComparison(onChange) {
   function bind() {
     bindTooltips($("#compare-dialog"));
     $("#choose-baseline").onclick = openComparison;
-    $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(""); };
+    $("#clear-baseline").onclick = () => { $("#compare-dialog").close(); compareWith(null); };
     $("#new-only").onchange = e => {
       onChange({ baselineUrls, newOnly: e.target.checked });
     };
   }
 
+  function showCount() {
+    const urls = newSourceUrls(rows, baselineUrls);
+    $("#source-count").textContent = `${urls.size} new source${urls.size === 1 ? "" : "s"}`;
+  }
+
   function setRun(runs, current, results) {
     rows = results;
+    if (baselineUrls) showCount();
     candidates = runs.filter(r => r.run !== current);
     $("#comparison").hidden = !candidates.length;
   }

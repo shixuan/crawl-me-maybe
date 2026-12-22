@@ -414,3 +414,19 @@ def test_dedup_job(tmp_path):
     assert status["command"] == "dedup"
     assert status["goal_id"] == "b" and status["prompt"] == "Art"
     assert "pages_fetched" not in status and "tokens_used" not in status
+
+
+def test_run_snapshot(tmp_path):
+    db = tmp_path / "run" / "db" / "crawl.db"
+    db.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'g', 'COMPLETED', '')")
+        con.commit()
+        assert list_runs(tmp_path)[0]["dedup_id"] is None
+        for snapshot in ("first", "second"):
+            con.execute("INSERT INTO dedup_snapshots VALUES (?, 'g', '', '', '', '')", (snapshot,))
+            con.commit()
+            assert list_runs(tmp_path)[0]["dedup_id"] == snapshot
+        con.execute("DROP TABLE dedup_snapshots")
+        assert list_runs(tmp_path)[0]["dedup_id"] is None

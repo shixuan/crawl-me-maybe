@@ -8,14 +8,16 @@ import { resultState, buildResults } from "./results.js";
 export async function initDashboard() {
   let runs = [];
   let current = null;
+  let loaded = null;
   let request = null;
   let state = null;
   const filters = document.querySelector(".filters");
   const comparison = createComparison(update);
 
   function update(changes) {
-    if (!state || filters.hidden) return;
+    if (!state) return;
     Object.assign(state, changes);
+    if (filters.hidden) return;
     const results = buildResults(state);
     renderChips(results, state, update);
     renderCards(results, { headline: state.headline, baselineUrls: state.baselineUrls });
@@ -25,12 +27,19 @@ export async function initDashboard() {
     renderRuns(runs, current, loadRun);
   }
 
+  function resultsChanged(run) {
+    return filters.hidden || loaded?.run !== run.run || loaded.ended !== run.ended ||
+      loaded.analyses !== run.analyses || loaded.dedup_id !== run.dedup_id;
+  }
+
   async function loadRun(run, goalId) {
     request?.abort();
     const controller = new AbortController();
     request = controller;
     current = run;
-    comparison.reset();
+    const selected = runs.find(r => r.run === run);
+    const sameGoal = loaded?.run === run && state.goal?.goal_id === goalId;
+    if (!sameGoal) comparison.reset();
     filters.hidden = true;
     showMessage("reading...", true);
     refreshRuns();
@@ -46,7 +55,8 @@ export async function initDashboard() {
     }
     if (controller.signal.aborted) return;
     request = null;
-    state = resultState(data, state);
+    state = resultState(data, state, sameGoal);
+    loaded = selected;
     showGoal(data, state, id => loadRun(run, id));
     comparison.setRun(runs, run, data.rows);
     filters.hidden = false;
@@ -88,8 +98,8 @@ export async function initDashboard() {
     if (!selected || newestChanged) {
       const first = previous ? runs[0] : runs.find(run => run.analyses > 0) || runs[0];
       await loadRun(first.run);
-    } else if (previous?.ended !== selected.ended || previous?.analyses !== selected.analyses) {
-      await loadRun(current);
+    } else if (!request && resultsChanged(selected)) {
+      await loadRun(current, loaded?.run === current ? state.goal?.goal_id : undefined);
     } else {
       refreshRuns();
     }

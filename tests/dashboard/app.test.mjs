@@ -48,7 +48,46 @@ async function page(t, current) {
     get('#choose-baseline').onclick();
     return get('#baseline-list').children[index].children[0].onclick();
   };
-  return {get, requests, choose};
+  return {get, requests, choose, runs};
+}
+
+test('comparison uses the listed goal even after a replay', async t => {
+  const {get, runs, choose, requests} = await page(t, data([row('X')]));
+  runs[1].goal_id = 'original';
+  const comparing = choose(0);
+  const request = requests[0];
+  request.resolve(request.path.endsWith('/original') ? data([row('X')]) : data([row('Y')]));
+  await comparing;
+  assert.equal(request.path, '/api/run/a/original');
+  assert.equal(get('#source-count').textContent, '0 new sources');
+  assert.equal(get('#new-only').checked, true);
+  assert.equal(get('#cards').children.length, 0);
+});
+
+for (const first of ['comparison', 'refresh']) {
+  test(`dedup refresh keeps new sources when ${first} finishes first`, async t => {
+    const goals = [{goal_id: 'g'}];
+    const {get, runs, choose, requests} = await page(t, data([row('X')], {goals}));
+    const comparing = choose(0);
+    runs[0] = {...runs[0], dedup_id: 'updated'};
+    const refreshing = get('[data-page="dashboard"]').listeners.revisit();
+    await new Promise(resolve => setImmediate(resolve));
+    const finishComparison = () => {
+      requests[0].resolve(data([row('X')]));
+      return comparing;
+    };
+    if (first === 'comparison') {
+      await finishComparison();
+      assert.match(get('#cards').innerHTML, /reading/);
+    }
+    requests[1].resolve(data([row('X'), row('Y')], {goals}));
+    await refreshing;
+    if (first === 'refresh') await finishComparison();
+    assert.equal(get('#new-only').checked, true);
+    assert.equal(get('#source-count').textContent, '1 new source');
+    assert.equal(get('#cards').children.length, 1);
+    assert.match(get('#cards').children[0].innerHTML, /href="Y"/);
+  });
 }
 
 test('switching baselines ignores the superseded response and clearing restores the list', async t => {
@@ -157,6 +196,22 @@ test('changing runs clears unavailable fields and stale comparisons', async t =>
   assert.match(get('#cards').children[0].innerHTML, /href="B"/);
 });
 
+test('switching goals cancels a pending comparison', async t => {
+  const goals = [{goal_id: 'g'}, {goal_id: 'replay'}];
+  const {get, choose, requests} = await page(t, data([row('X')], {goals}));
+  const comparing = choose(0);
+  get('#goal').value = 'replay';
+  const switching = get('#goal').onchange();
+  assert.ok(requests[0].signal.aborted);
+  requests[1].resolve(data([row('Y')], {goals, goal_id: 'replay'}));
+  await switching;
+  requests[0].resolve(data([row('Y')]));
+  await comparing;
+  assert.equal(get('#new-only').disabled, true);
+  assert.equal(get('#source-count').textContent, '');
+  assert.match(get('#cards').children[0].innerHTML, /href="Y"/);
+});
+
 test('job results open the requested task and replay goal', async t => {
   const {get, requests} = await page(t, data([]));
   globalThis.location = {hash: '#/dashboard?task=task-b'};
@@ -195,3 +250,37 @@ for (const action of ['replay', 'dedup']) {
     if (action === 'replay') assert.equal(form.elements.prompt.value, 'Other');
   });
 }
+
+test('revisit refreshes dedup and keeps the selected goal and filters', async t => {
+  const goals = [{goal_id: 'g'}, {goal_id: 'other'}];
+  const rows = [row('A'), row('B'), row('C', {classification: 'IRRELEVANT'})];
+  const {get, runs, requests} = await page(t, data(rows, {goals}));
+  get('#goal').value = 'other';
+  const switching = get('#goal').onchange();
+  requests[0].resolve(data(rows, {goals, goal_id: 'other'}));
+  await switching;
+  get('#chips').children[1].onclick();
+  assert.equal(get('#cards').children.length, 3);
+
+  const revisit = get('[data-page="dashboard"]').listeners.revisit;
+  runs[0] = {...runs[0], dedup_id: 'updated'};
+  const refresh = revisit();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(requests[1].path, '/api/run/current/other');
+  requests[1].resolve(data(rows, {goals, goal_id: 'other', groups: [{members: ['A','B'], overview: 'merged'}]}));
+  await refresh;
+  assert.equal(get('#cards').children.length, 2);
+  assert.match(get('#cards').children[0].innerHTML, /merged/);
+  await revisit();
+  assert.equal(requests.length, 2);
+});
+
+test('goal options distinguish replays with the same prompt', async t => {
+  const goals = [
+    {goal_id: 'g', prompt: 'Find <things>', analyzed_at: '2026-01-02T12:34:00'},
+    {goal_id: 'old', prompt: 'Find <things>'},
+  ];
+  const {get} = await page(t, data([], {goals}));
+  assert.match(get('#goal').innerHTML, /2026-01-02 12:34 · g · Find &lt;things&gt;/);
+  assert.match(get('#goal').innerHTML, /not analysed · old · Find/);
+});

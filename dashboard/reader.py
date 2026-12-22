@@ -91,6 +91,12 @@ def _resume_sessions(db: Path, con: sqlite3.Connection, task: sqlite3.Row) -> li
         return None
 
 
+def _has_groups(con: sqlite3.Connection) -> bool:
+    return (
+        con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dedup_snapshots'").fetchone() is not None
+    )
+
+
 def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[str, Any]]:
     """List runs with readable databases, skipping incomplete or missing task records."""
     out: list[dict[str, Any]] = []
@@ -117,6 +123,10 @@ def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[s
                     out.append({**run, "sessions": sessions})
                 continue
             counts = dict(con.execute("SELECT classification, COUNT(*) FROM page_analyses GROUP BY 1").fetchall())
+            # Regrouping publishes a new snapshot without changing the analysis count.
+            snapshot = None
+            if _has_groups(con):
+                snapshot = con.execute("SELECT dedup_id FROM dedup_snapshots ORDER BY rowid DESC LIMIT 1").fetchone()
             counters = json.loads(task["counters"] or "{}")
             out.append(
                 {
@@ -127,6 +137,7 @@ def list_runs(results_dir: Path, *, resumable_only: bool = False) -> list[dict[s
                     "pages": counters.get("pages_fetched", 0),
                     "tokens": counters.get("tokens_used", 0),
                     "counts": counts,
+                    "dedup_id": snapshot[0] if snapshot else None,
                     # Whether a run produced anything is a question about
                     # analyses, not about one class of them: a goal that
                     # never uses RELEVANT is a goal, not an empty run.
@@ -185,9 +196,21 @@ def read_run(results_dir: Path, run: str, goal_id: str | None = None) -> dict[st
     con = connect(db)
     try:
         con.execute("BEGIN")
-        goals = [dict(g) for g in con.execute(queries.GOALS)]
-        task = con.execute("SELECT * FROM tasks ORDER BY start_at DESC LIMIT 1").fetchone()
-        chosen = goal_id or (task["goal_id"] if task else "")
+        goals = con.execute(
+            """
+            SELECT g.*, MAX(a.analyzed_at) AS analyzed_at
+            FROM goals g LEFT JOIN page_analyses a ON a.goal_id = g.goal_id
+            GROUP BY g.goal_id
+            ORDER BY analyzed_at DESC, g.created_at DESC, g.goal_id
+            """
+        ).fetchall()
+        chosen = goal_id
+        if not chosen:
+            if goals and goals[0]["analyzed_at"]:
+                chosen = goals[0]["goal_id"]
+            else:
+                task = con.execute("SELECT goal_id FROM tasks ORDER BY start_at DESC LIMIT 1").fetchone()
+                chosen = task["goal_id"] if task else ""
         page_rows = [dict(p) for p in con.execute("SELECT * FROM pages")]
         pages = {p["url_key"]: p for p in page_rows}
         pages_by_id = {p["page_id"]: p for p in page_rows if p.get("page_id")}
@@ -198,12 +221,12 @@ def read_run(results_dir: Path, run: str, goal_id: str | None = None) -> dict[st
         for item in sorted(items, key=lambda r: -r["relevance_score"]):
             page = pages_by_id.get(item.get("page_id")) or pages.get(item["url_key"], {})
             rows.append(_result_row(item, page, today))
-        goal = next((g for g in goals if g["goal_id"] == chosen), {})
+        goal = next((dict(g) for g in goals if g["goal_id"] == chosen), {})
         spec = json.loads(goal.get("extraction_spec") or "{}") or {}
         return {
             "run": run,
             "goal_id": chosen,
-            "goals": [{"goal_id": g["goal_id"], "prompt": g["prompt"]} for g in goals],
+            "goals": [{key: g[key] for key in ("goal_id", "prompt", "analyzed_at")} for g in goals],
             "fields": list(spec.get("fields", {}).keys()),
             "time_enabled": bool(goal.get("time_policy"))
             or bool(spec.get("time_field"))
@@ -220,7 +243,7 @@ def read_run(results_dir: Path, run: str, goal_id: str | None = None) -> dict[st
 
 def read_groups(con: sqlite3.Connection, goal_id: str) -> list[dict[str, Any]]:
     """Read persisted groups only when the complete relevant input still matches."""
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='dedup_snapshots'").fetchone():
+    if not _has_groups(con):
         return []
     run = con.execute(
         "SELECT * FROM dedup_snapshots WHERE goal_id = ? ORDER BY created_at DESC LIMIT 1", (goal_id,)

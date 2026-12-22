@@ -2,25 +2,26 @@ const TITLE_KEY = " title"; // not a legal field name, so it cannot collide
 const ANY_FIELD = " any"; // same trick: cannot collide with a real field
 
 // Retain cross-run controls only when the new goal can still apply them.
-export function resultState(data, previous) {
+export function resultState(data, previous, sameGoal = false) {
   const timeEnabled = data.time_enabled ?? data.rows.some(r => r.starts_on || r.ends_on);
   const field = previous?.hasField;
   const valid = field === ANY_FIELD ? data.fields.length > 0 : data.fields.includes(field);
+  const keep = sameGoal ? previous : null;
   return {
     goal: data.goals?.find(goal => goal.goal_id === data.goal_id),
     rows: data.rows,
     groups: data.groups || [],
     classifications: data.classifications || [],
     timeEnabled,
-    headline: data.fields[0] || TITLE_KEY,
-    classes: new Set(["RELEVANT"]),
-    whens: new Set(timeEnabled ? ["open", "later", "undated"] : []),
+    headline: keep?.headline ?? data.fields[0] ?? TITLE_KEY,
+    classes: keep?.classes ?? new Set(["RELEVANT"]),
+    whens: keep?.timeEnabled === timeEnabled ? keep.whens : new Set(timeEnabled ? ["open", "later", "undated"] : []),
     hasField: valid ? field : "",
     query: previous?.query ?? "",
     sort: previous?.sort ?? "published",
     during: previous?.during ?? "",
-    baselineUrls: null,
-    newOnly: false,
+    baselineUrls: keep?.baselineUrls ?? null,
+    newOnly: keep?.newOnly ?? false,
   };
 }
 

@@ -81,3 +81,23 @@ def test_replay_replaces_display(tmp_path, same_time):
     assert rows[0]["summary"] == "new dates"
     with sqlite3.connect(db) as con:
         assert con.execute("SELECT count(*) FROM page_analyses").fetchone()[0] == 2
+
+
+def test_latest_analysis_sets_default_goal(tmp_path):
+    db = _run_db(tmp_path, dates=True)
+    run = db.parent.parent.name
+    with sqlite3.connect(db) as con:
+        con.execute("INSERT INTO goals VALUES ('g2', 'replay', '{}', '2026-01-02')")
+        con.execute("INSERT INTO goals VALUES ('g3', 'unused', '{}', '2026-01-03')")
+        con.execute(
+            "INSERT INTO page_analyses VALUES ('k1', 'g2', 'RELEVANT', 0.9, '', '', "
+            "'second', '[]', '{}', 'm', '2026-01-02')"
+        )
+    result = reader.read_run(tmp_path, run)
+    assert result["goal_id"] == "g2"
+    assert result["rows"][0]["summary"] == "second"
+    assert [g["analyzed_at"] for g in result["goals"]] == ["2026-01-02", "2026-01-01", None]
+    assert reader.read_run(tmp_path, run, "g1")["goal_id"] == "g1"
+    with sqlite3.connect(db) as con:
+        con.execute("UPDATE page_analyses SET analyzed_at = '2026-01-04' WHERE goal_id = 'g1'")
+    assert reader.read_run(tmp_path, run)["goal_id"] == "g1"

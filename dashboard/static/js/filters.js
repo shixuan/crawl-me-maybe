@@ -1,4 +1,4 @@
-import { escape, WHEN_LABELS } from "./format.js";
+import { escape, when, WHEN_LABELS } from "./format.js";
 import { TITLE_KEY, ANY_FIELD } from "./results.js";
 import { bindSelect } from "./select.js";
 
@@ -56,10 +56,13 @@ export function showGoal(data, state, chooseGoal) {
     { key: "", label: "anything" }, { key: ANY_FIELD, label: "any field" },
   ], data.fields, state.hasField);
   const goals = $("#goal");
-  goals.hidden = data.goals.length < 2;
+  goals.closest(".field").hidden = data.goals.length < 2;
   goals.innerHTML = data.goals.map(g => {
     const on = g.goal_id === data.goal_id ? " selected" : "";
-    return `<option value="${escape(g.goal_id)}"${on}>${escape((g.prompt || g.goal_id).slice(0, 48))}</option>`;
+    const prompt = (g.prompt || "").trim().replace(/\s+/g, " ");
+    const preview = prompt.length > 72 ? prompt.slice(0, 72) + "…" : prompt;
+    const label = [when(g.analyzed_at) || "not analysed", g.goal_id, preview].filter(Boolean).join(" · ");
+    return `<option value="${escape(g.goal_id)}"${on}>${escape(label)}</option>`;
   }).join("");
   goals.onchange = () => chooseGoal(goals.value);
 }

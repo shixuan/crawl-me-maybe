@@ -38,7 +38,7 @@
 }
 
 .meta-row .tally,
-.meta-row #goal, .meta-row #goal-dropdown { grid-column: 1 / -1; }
+.meta-row #goal-picker { grid-column: 1 / -1; }
 
 .meta-row .field { min-width: 0; }
 .meta-row .field-label { flex: none; }
