@@ -42,6 +42,16 @@ def project_ready() -> bool:
     return probe.returncode == 0
 
 
+def use_project(port: int, results: Path) -> bool:
+    """Only serve the full dashboard from the environment managed by setup."""
+    # Different virtual environments can symlink to the same Python binary.
+    if Path(sys.prefix).resolve() == (ROOT / ".venv").resolve():
+        return installed()
+    if project_ready():
+        launch_project(port, results)
+    return False
+
+
 def launch_project(port: int, results: Path) -> None:
     """Run the dashboard with the project interpreter, preserving the chosen address."""
     args = [str(PYTHON), str(ROOT / "dashboard/serve.py"), "--port", str(port), "--results-dir", str(results)]
