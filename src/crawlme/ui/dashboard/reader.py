@@ -51,7 +51,7 @@ def goal_prompt(run_dir: Path, goal_id: str) -> str:
         row = con.execute("SELECT prompt FROM goals WHERE goal_id = ?", (goal_id,)).fetchone()
     if row is None:
         raise ValueError("Choose a saved goal from this run.")
-    return row[0]
+    return str(row[0])
 
 
 def replay_progress(run_dir: Path, goal_id: str, start: datetime, end: datetime) -> dict[str, int]:

@@ -13,8 +13,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock, Thread
+from typing import Any
 
-from scripts.wizard import ROOT, settings
+from crawlme.ui import ENV, ROOT
 
 
 def _startup(line: str, root: Path) -> tuple[str, Path] | None:
@@ -49,12 +50,12 @@ class Jobs:
         self._action: tuple[str, str, datetime] | None = None
         self._finished: datetime | None = None
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         with self._lock:
             task, action, finished = self._task, self._action, self._finished
             status = {"id": self._id, "state": self._state, "prompt": self._prompt, "lines": list(self._lines)}
         if task:
-            from dashboard.reader import read_progress, replay_progress
+            from crawlme.ui.dashboard.reader import read_progress, replay_progress
 
             task_id, folder = task
             status["task_id"] = task_id
@@ -77,10 +78,11 @@ class Jobs:
             self._process.send_signal(signal.SIGINT)
             self._state = "stopping"
 
-    def start(self, data: dict, results: Path, *, command: str = "run") -> None:
-        from dashboard.crawls import arguments, dedup_arguments, replay_arguments, resume_arguments
+    def start(self, data: dict[str, Any], results: Path, *, command: str = "run") -> None:
+        from crawlme.config import env as config_env
+        from crawlme.ui.dashboard.crawls import arguments, dedup_arguments, replay_arguments, resume_arguments
 
-        keys = {settings.read().get("llm_api_key"), os.getenv("LLM_API_KEY")}
+        keys = {config_env.read(ENV).get("llm_api_key"), os.getenv("LLM_API_KEY")}
         secrets = tuple(key for key in keys if key)
         with self._lock, ExitStack() as resources:
             if self._process is not None:
@@ -108,7 +110,7 @@ class Jobs:
             else:
                 raise ValueError("Unknown job command.")
             process = subprocess.Popen(  # noqa: S603
-                [sys.executable, "-u", "-c", "from crawlme.cli import main; main()", *args],
+                [sys.executable, "-u", "-c", "from crawlme.ui.cli import main; main()", *args],
                 cwd=ROOT,
                 env=env,
                 stdin=subprocess.DEVNULL,

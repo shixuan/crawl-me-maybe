@@ -1,6 +1,6 @@
 """Serve the local dashboard or offer first-time installation.
 
-Run with python dashboard/serve.py [--port 8765] [--results-dir results]."""
+Run with ./bin/dashboard [--port 8765] [--results-dir results]."""
 
 from __future__ import annotations
 
@@ -21,17 +21,15 @@ from time import monotonic
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from dashboard import bootstrap
-from dashboard.jobs import BusyError, Jobs
-from scripts.wizard import ROOT
+from crawlme.ui import ENV, ROOT
+from crawlme.ui.dashboard import bootstrap
+from crawlme.ui.dashboard.jobs import BusyError, Jobs
 
 STATIC = Path(__file__).parent / "static"
 
 
 class LocalHandler(SimpleHTTPRequestHandler):
+    server: ThreadingHTTPServer
     token = secrets.token_urlsafe(32)
 
     def __init__(self, *args: Any, **kw: Any) -> None:
@@ -163,17 +161,18 @@ class Handler(LocalHandler):
             self.log_error("Dashboard request failed (%s)", type(error).__name__)
             self._json({"error": "Unexpected dashboard error."}, 500)
 
-    def _settings(self, path: str, data: dict | None = None) -> None:
-        from dashboard.sessions import sessions
-        from scripts.wizard import advanced, env, model
+    def _settings(self, path: str, data: dict[str, Any] | None = None) -> None:
+        from crawlme.config import llm, prefs
+        from crawlme.ui import install
+        from crawlme.ui.dashboard.sessions import sessions
 
         if data is None:
             readers = {
                 "sessions": sessions.status,
-                "model": model.current,
-                "catalog": model.chat_models,
-                "advanced": advanced.fields,
-                "sources": env.source_options,
+                "model": lambda: llm.current(ENV),
+                "catalog": lambda: llm.catalog(ROOT / ".venv"),
+                "advanced": lambda: prefs.fields(ENV),
+                "sources": install.source_options,
                 "env": self.installer.status,
             }
             if path in readers:
@@ -187,18 +186,18 @@ class Handler(LocalHandler):
             sources = data.get("sources")
             if data.keys() != {"sources"} or not isinstance(sources, list) or not sources:
                 raise ValueError("Select at least one source.")
-            if self.installer.start(env.extras_for(sources)):
+            if self.installer.start(install.extras_for(sources)):
                 self._json({"data": self.installer.status()}, 202)
             else:
                 self._json({"error": "An installation is already running. Refresh to see its progress."}, 409)
             return
         elif path in {"model", "advanced"}:
             if path == "model":
-                model.save_model_settings(data)
-                self._json({"data": model.current()})
+                llm.save(ENV, data)
+                self._json({"data": llm.current(ENV)})
             else:
-                advanced.save(data)
-                self._json({"data": advanced.fields()})
+                prefs.save(ENV, data)
+                self._json({"data": prefs.fields(ENV)})
             return
         self._json({"error": "no such endpoint"}, 404)
 
@@ -233,7 +232,7 @@ class Handler(LocalHandler):
             self._json({"error": "Invalid JSON request."}, 400)
             return
         if path == "/api/presets":
-            from dashboard.crawls import manage_preset
+            from crawlme.ui.dashboard.crawls import manage_preset
 
             self._json(manage_preset(data, self.results_dir))
             return
@@ -263,28 +262,28 @@ class Handler(LocalHandler):
             self._json({**self.jobs.status(), "token": self.token})
             return
         if path == "/api/jobs/resume":
+            from crawlme.config.session import session_options
             from crawlme.logging.config import LOG_LEVELS
-            from dashboard.reader import list_runs
-            from scripts.wizard.session import session_options
+            from crawlme.ui.dashboard.reader import list_runs
 
             self._json(
                 {
                     "runs": list_runs(self.results_dir, resumable_only=True),
-                    "sessions": session_options(),
+                    "sessions": session_options(ROOT),
                     "levels": LOG_LEVELS,
                     "token": self.token,
                 }
             )
             return
         if path == "/api/crawl-options":
-            from dashboard.crawls import options
+            from crawlme.ui.dashboard.crawls import options
 
             self._json({"data": options(), "token": self.token})
             return
         if path.startswith("/api/settings/"):
             self._settings(path.removeprefix("/api/settings/"))
             return
-        from dashboard import reader
+        from crawlme.ui.dashboard import reader
 
         if path == "/api/version":
             try:

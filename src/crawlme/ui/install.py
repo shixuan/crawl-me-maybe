@@ -7,32 +7,48 @@ import shlex
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, TypedDict
 
 from . import PYTHON, ROOT
-from .ui import choose, option, section
 
 COMPONENTS = {"rss": "RSS feed parser", "browser": "Playwright and the Chromium browser"}
 
 
-def dependencies_ready(extras: list[str]) -> bool:
+def installed_project() -> dict[str, Any] | None:
+    """Return this checkout's project metadata only when its editable install is current."""
     # Called with the project's interpreter so metadata describes the target env.
     from importlib import metadata
     from urllib.parse import urlparse
     from urllib.request import url2pathname
-
-    from packaging.requirements import Requirement
 
     if sys.version_info >= (3, 11):
         import tomllib
     else:
         from pip._vendor import tomli as tomllib
 
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    installed = metadata.distribution(project["name"])
-    origin = json.loads(installed.read_text("direct_url.json") or "{}")
+    project: dict[str, Any] = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    try:
+        installed = metadata.distribution(project["name"])
+        origin = json.loads(installed.read_text("direct_url.json") or "{}")
+    except (metadata.PackageNotFoundError, ValueError):
+        return None
     if not origin.get("dir_info", {}).get("editable") or installed.version != project["version"]:
-        return False
-    if Path(url2pathname(urlparse(origin["url"]).path)).resolve() != ROOT:
+        return None
+    if not origin.get("url") or Path(url2pathname(urlparse(origin["url"]).path)).resolve() != ROOT:
+        return None
+    scripts = {ep.name: ep.value for ep in installed.entry_points if ep.group == "console_scripts"}
+    if scripts != project.get("scripts", {}):
+        return None
+    return project
+
+
+def dependencies_ready(extras: list[str]) -> bool:
+    from importlib import metadata
+
+    from packaging.requirements import Requirement
+
+    project = installed_project()
+    if project is None:
         return False
     requirements = list(project["dependencies"])
     for extra in extras:
@@ -59,7 +75,12 @@ def install_step(command: list[str], step: str, hint: str) -> None:
         )
 
 
-def source_options() -> dict:
+class SourceOption(TypedDict):
+    label: str
+    components: list[str]
+
+
+def source_options() -> dict[str, SourceOption]:
     from crawlme.platforms import SOURCES
 
     return {
@@ -74,20 +95,6 @@ def extras_for(sources: list[str]) -> tuple[str, ...]:
     if any(not isinstance(name, str) or name not in SOURCES for name in sources):
         raise ValueError("Unknown source.")
     return tuple(sorted({extra for name in sources for extra in SOURCES[name]["extras"]}))
-
-
-def install_env() -> list[str]:
-    available = source_options()
-    section("Optional sources")
-    print("Web pages are included. Select any extras below. Shared tools are installed once.")
-    options = {str(i): name for i, name in enumerate(available, start=1)}
-    for number, name in options.items():
-        components = ", ".join(available[name]["components"])
-        option(number, f"{available[name]['label']} (installs {components})")
-    selected = choose("Select sources by number, separated by commas or spaces", options, multiple=True)
-    sources = [options[number] for number in selected]
-    install(extras_for(sources))
-    return sources
 
 
 def install(extras: tuple[str, ...]) -> None:
@@ -129,13 +136,13 @@ def install(extras: tuple[str, ...]) -> None:
             python,
             "-c",
             (
-                "import sys; from scripts.wizard.env import dependencies_ready; "
+                "import sys; from crawlme.ui.install import dependencies_ready; "
                 "sys.exit(0 if dependencies_ready(sys.argv[1:]) else 1)"
             ),
             *extras,
         ],
         capture_output=True,
-        cwd=ROOT,
+        cwd=ROOT / "src",
     )
     if probe.returncode == 0:
         print("Python dependencies already installed.")

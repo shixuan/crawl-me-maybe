@@ -1,4 +1,4 @@
-"""Check the local runtime and run the core installer without importing crawlme."""
+"""Check the local runtime and run the core installer without runtime dependencies."""
 
 from __future__ import annotations
 
@@ -9,20 +9,21 @@ import subprocess
 import sys
 from collections import deque
 from collections.abc import Callable
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from threading import Lock, Thread
 
-from scripts.wizard import PYTHON, ROOT
+from crawlme.ui import PYTHON, ROOT
+from crawlme.ui.install import installed_project
 
 
 def installed() -> bool:
     if sys.version_info < (3, 10):  # noqa: UP036
         return False
     try:
-        version("crawl-me-maybe")
-        from dashboard import reader  # noqa: F401
-    except (PackageNotFoundError, ImportError):
+        if installed_project() is None:
+            return False
+        from crawlme.ui.dashboard import reader  # noqa: F401
+    except (OSError, ValueError, ImportError):
         return False
     return True
 
@@ -32,7 +33,11 @@ def project_ready() -> bool:
         return False
     try:
         probe = subprocess.run(  # noqa: S603
-            [str(PYTHON), "-c", "from dashboard.bootstrap import installed; raise SystemExit(not installed())"],
+            [
+                str(PYTHON),
+                "-c",
+                "from crawlme.ui.dashboard.bootstrap import installed; raise SystemExit(not installed())",
+            ],
             cwd=ROOT,
             capture_output=True,
             timeout=30,
@@ -54,7 +59,7 @@ def use_project(port: int, results: Path) -> bool:
 
 def launch_project(port: int, results: Path) -> None:
     """Run the dashboard with the project interpreter, preserving the chosen address."""
-    args = [str(PYTHON), str(ROOT / "dashboard/serve.py"), "--port", str(port), "--results-dir", str(results)]
+    args = [str(PYTHON), str(ROOT / "bin" / "dashboard"), "--port", str(port), "--results-dir", str(results)]
     os.execv(args[0], args)  # noqa: S606
 
 
@@ -94,8 +99,8 @@ class Installer:
     def _run(self, extras: tuple[str, ...]) -> None:
         try:
             with subprocess.Popen(  # noqa: S603
-                [sys.executable, "-u", "-m", "scripts.wizard.env", *extras],
-                cwd=ROOT,
+                [sys.executable, "-u", "-m", "crawlme.ui.install", *extras],
+                cwd=ROOT / "src",
                 env={**os.environ, "PIP_NO_INPUT": "1", "PIP_PROGRESS_BAR": "off", "PYTHONUNBUFFERED": "1"},
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,

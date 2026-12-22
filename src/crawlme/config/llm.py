@@ -1,21 +1,22 @@
+"""Discover chat models and manage their connection settings in a project .env."""
+
 from __future__ import annotations
 
-import getpass
 import json
+from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import urlopen
 
-from . import ROOT, settings
-from .ui import choose_one, option, section
+from crawlme.config import env
 
 # These hosted providers accept one key and have a default API base in LiteLLM.
 KEY_PROVIDERS = ("openai", "anthropic", "deepseek", "gemini", "groq", "mistral", "openrouter", "xai")
 CATALOG_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
 
 
-def chat_models() -> dict[str, list[str]]:
+def catalog(venv: Path) -> dict[str, list[str]]:
     filename = "site-packages/litellm/model_prices_and_context_window_backup.json"
-    venv = ROOT / ".venv"
     local = next(venv.glob(f"lib/python*/{filename}"), venv / "Lib" / filename)
     try:
         if local.is_file():
@@ -36,73 +37,8 @@ def chat_models() -> dict[str, list[str]]:
     return {provider: sorted(models[provider]) for provider in KEY_PROVIDERS if provider in models}
 
 
-def select_model(provider: str, models: list[str]) -> str:
-    visible = models
-    while True:
-        for i, model in enumerate(visible, 1):
-            option(str(i), model)
-        option("0", "Enter model ID manually")
-        answer = input("Model number or search text: ").strip()
-        if not answer:
-            return ""
-        if answer == "0":
-            name = input("Model ID: ").strip()
-            if not name:
-                return ""
-            return name
-        if answer.isdecimal():
-            index = int(answer) - 1
-            if 0 <= index < len(visible):
-                return visible[index]
-            print("Choose a listed number.")
-            continue
-        visible = [model for model in models if answer.casefold() in model.casefold()]
-        if not visible:
-            print("No matching models. Try another search.")
-
-
-def model_settings() -> dict[str, str]:
-    section("AI model")
-    option("1", "Choose a provider and model")
-    option("2", "Custom endpoint or model ID")
-    option("3", "Skip model setup")
-    choice = choose_one("Choice", "123")
-    if not choice or choice == "3":
-        return {}
-
-    provider = url = model = ""
-    if choice == "1":
-        catalog = chat_models()
-        if catalog:
-            providers = list(catalog)
-            for i, label in enumerate(providers, 1):
-                option(str(i), label)
-            option("0", "Custom endpoint or model ID")
-            number = choose_one("Provider", [str(i) for i in range(len(providers) + 1)])
-            if not number:
-                return {}
-            if number != "0":
-                provider = providers[int(number) - 1]
-                model = select_model(provider, catalog[provider])
-                if not model:
-                    return {}
-        else:
-            print("Model catalog unavailable. Enter your connection settings manually.")
-    if model:
-        key = getpass.getpass("Provider API key (hidden): ")
-        if not key.strip():
-            return {}
-    else:
-        url = input("API base URL (optional): ").strip()
-        model = input("LiteLLM model ID (e.g. openai/gpt-4o-mini): ").strip()
-        if not model:
-            return {}
-        key = getpass.getpass("Service API key (hidden, optional): ")
-    return {"provider": provider, "model": model, "base": url, "key": key}
-
-
-def current() -> dict:
-    values = settings.read()
+def current(path: Path) -> dict[str, Any]:
+    values = env.read(path)
     name = values.get("llm_model", "")
     prefix, separator, short_name = name.partition("/")
     provider = prefix if separator and prefix in KEY_PROVIDERS else ""
@@ -132,8 +68,8 @@ def _valid_base(base: str) -> bool:
     )
 
 
-def save_model_settings(data: dict) -> None:
-    settings.validate(data, {"provider", "model", "base", "key"})
+def save(path: Path, data: dict[str, str]) -> None:
+    env.validate(data, {"provider", "model", "base", "key"})
     if not {"model", "base"} <= data.keys():
         raise ValueError("Missing model or endpoint.")
     name, base = data["model"].strip(), data["base"].strip()
@@ -147,12 +83,12 @@ def save_model_settings(data: dict) -> None:
     if name.endswith("/") or any(c.isspace() for c in name):
         raise ValueError("Enter a model ID without spaces or a trailing slash.")
     changes = {"LLM_MODEL": name, "LLM_BASE_URL": base}
-    with settings.lock:
+    with env.lock:
         if "key" in data:
             changes["LLM_API_KEY"] = data["key"].strip()
         else:
-            previous = current()
+            previous = current(path)
             changed = base != previous["base"] or name.partition("/")[0] != previous["id"].partition("/")[0]
             if previous["has_key"] and changed:
                 raise ValueError("The provider or endpoint changed. Enter a new API key or remove the saved key.")
-        settings.write(changes, skip_empty_new=True)
+        env.write(path, changes, skip_empty_new=True)

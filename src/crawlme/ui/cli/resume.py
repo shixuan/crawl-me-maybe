@@ -8,7 +8,6 @@ from pathlib import Path
 
 from crawlme.browser import BrowserSession
 from crawlme.checkpoint import decode_checkpoint
-from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
@@ -21,6 +20,7 @@ from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.monitor import create_monitor
 from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.pipelines.factory import create_crawl
+from crawlme.ui.cli.report import Report, make_report
 
 
 async def cmd_resume(args: argparse.Namespace) -> Report:

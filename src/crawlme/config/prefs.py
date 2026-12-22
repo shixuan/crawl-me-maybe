@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
+from pathlib import Path
+from typing import TypedDict
 
-from crawlme.config import Settings
+from crawlme.config import Settings, env
 from crawlme.llm.reasoning import LEVELS
 from crawlme.logging.config import LOG_LEVELS
-
-from . import settings
 
 # The editor and its write allowlist share the same field definitions.
 GROUPS = {
@@ -51,9 +51,18 @@ def _choices(name: str) -> list[str]:
     return []
 
 
-def fields() -> dict:
-    values = settings.read()
-    groups = {}
+class Field(TypedDict):
+    name: str
+    label: str
+    value: str
+    choices: list[str]
+    decimal: bool
+    allow_zero: bool
+
+
+def fields(path: Path) -> dict[str, list[Field]]:
+    values = env.read(path)
+    groups: dict[str, list[Field]] = {}
     for group, fields in GROUPS.items():
         groups[group] = [
             {
@@ -69,8 +78,8 @@ def fields() -> dict:
     return groups
 
 
-def save(data: dict) -> None:
-    settings.validate(data, FIELDS)
+def save(path: Path, data: dict[str, str]) -> None:
+    env.validate(data, FIELDS)
     for name, value in data.items():
         choices = _choices(name)
         if choices:
@@ -83,5 +92,5 @@ def save(data: dict) -> None:
                 valid = False
         if not valid:
             raise ValueError(f"Invalid value for {name.upper()}.")
-    with settings.lock:
-        settings.write({name.upper(): value for name, value in data.items()})
+    with env.lock:
+        env.write(path, {name.upper(): value for name, value in data.items()})

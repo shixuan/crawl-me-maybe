@@ -144,7 +144,7 @@ def test_checkpoint_resume(tmp_path, interrupt, legacy):
         "ALL_PROXY": "",
         "NO_PROXY": "127.0.0.1",
     }
-    command = [sys.executable, "-c", "from crawlme.cli import main; main()"]
+    command = [sys.executable, "-c", "from crawlme.ui.cli import main; main()"]
     root = tmp_path / "results"
     process = None
     try:

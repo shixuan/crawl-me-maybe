@@ -10,8 +10,6 @@ from pathlib import Path
 from typing import Any
 
 from crawlme.browser import BrowserSession
-from crawlme.cli.cutoff import read_cutoff
-from crawlme.cli.report import Report, make_report, session_advice
 from crawlme.config import Settings, preset
 from crawlme.goals import Goal
 from crawlme.logging import setup_logging
@@ -23,6 +21,8 @@ from crawlme.scheduler.pipelines.crawl import CrawlInput
 from crawlme.scheduler.pipelines.factory import create_crawl
 from crawlme.seeds.search import select_search_adapters
 from crawlme.seeds.sources import make_candidates, read_seeds
+from crawlme.ui.cli.cutoff import read_cutoff
+from crawlme.ui.cli.report import Report, make_report, session_advice
 
 logger = logging.getLogger(__name__)
 

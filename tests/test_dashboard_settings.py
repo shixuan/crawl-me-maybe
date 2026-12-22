@@ -1,22 +1,27 @@
 """Settings shared by the text wizard and the dashboard."""
 
+import json
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 from dotenv import dotenv_values
 
-from scripts.wizard import advanced, env, model, settings
+from crawlme.config import llm, prefs
+from crawlme.ui import install
 
 
 @pytest.fixture
-def config(tmp_path, monkeypatch):
+def config(tmp_path):
     path = tmp_path / ".env"
     path.write_text("# local\nOTHER='one\ntwo'\nLLM_MODEL=openai/old\nLLM_API_KEY=sample\n", encoding="utf-8")
-    monkeypatch.setattr(settings, "ENV", path)
     return path
 
 
 def test_model_key(config):
-    model.save_model_settings({"provider": "openai", "model": "openai/new", "base": ""})
-    saved = model.current()
+    llm.save(config, {"provider": "openai", "model": "openai/new", "base": ""})
+    saved = llm.current(config)
     assert saved["id"] == "openai/new"
     assert saved["has_key"]
     assert "sample" not in str(saved)
@@ -28,39 +33,39 @@ def test_endpoint_change(config):
     change = {"model": "openai/new", "base": "https://example.org/v1"}
     before = config.read_bytes()
     with pytest.raises(ValueError, match="API key"):
-        model.save_model_settings(change)
+        llm.save(config, change)
     assert config.read_bytes() == before
-    model.save_model_settings({**change, "key": ""})
-    assert not model.current()["has_key"]
+    llm.save(config, {**change, "key": ""})
+    assert not llm.current(config)["has_key"]
 
 
 @pytest.mark.parametrize("value", ["https://user:pass@example.org", "file:///tmp", "https://example.org?key=x"])
 def test_invalid_base(config, value):
     with pytest.raises(ValueError):
-        model.save_model_settings({"model": "openai/new", "base": value, "key": ""})
+        llm.save(config, {"model": "openai/new", "base": value, "key": ""})
 
 
-def test_advanced_update(config):
-    advanced.save({"expand_seeds_count": "0", "fetch_timeout_read": "2.5"})
+def test_prefs_update(config):
+    prefs.save(config, {"expand_seeds_count": "0", "fetch_timeout_read": "2.5"})
     values = dotenv_values(config)
     assert values["EXPAND_SEEDS_COUNT"] == "0"
     assert values["FETCH_TIMEOUT_READ"] == "2.5"
     assert values["LLM_API_KEY"] == "sample"
-    assert "sample" not in str(advanced.fields())
+    assert "sample" not in str(prefs.fields(config))
 
 
 @pytest.mark.parametrize("changes", [{"llm_api_key": "x"}, {"fetch_concurrency": "0"}, {"fetch_timeout_read": "nan"}])
 def test_invalid_settings(config, changes):
     before = config.read_bytes()
     with pytest.raises(ValueError):
-        advanced.save(changes)
+        prefs.save(config, changes)
     assert config.read_bytes() == before
 
 
 def test_source_extras():
-    assert env.extras_for(["instagram", "reddit", "rss"]) == ("browser", "rss")
+    assert install.extras_for(["instagram", "reddit", "rss"]) == ("browser", "rss")
     with pytest.raises(ValueError):
-        env.extras_for(["--help"])
+        install.extras_for(["--help"])
 
 
 @pytest.mark.parametrize("model_first", [True, False])
@@ -68,12 +73,49 @@ def test_first_save(config, model_first):
     config.unlink()
     connection = {"model": "openai/new", "base": "", "key": "sample"}
     if model_first:
-        model.save_model_settings(connection)
-    advanced.save({"fetch_concurrency": "3"})
+        llm.save(config, connection)
+    prefs.save(config, {"fetch_concurrency": "3"})
     if not model_first:
-        model.save_model_settings(connection)
+        llm.save(config, connection)
     assert dotenv_values(config) == {
         "LLM_MODEL": "openai/new",
         "LLM_API_KEY": "sample",
         "FETCH_CONCURRENCY": "3",
     }
+
+
+def test_bare_model_save(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    script = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from crawlme.config import llm
+llm.save(Path(".env"), {"model": "openai/test", "base": "", "key": "sample"})
+"""
+    subprocess.run(  # noqa: S603
+        [sys.executable, "-S", "-c", script, str(root / "src")], cwd=tmp_path, check=True
+    )
+    assert dotenv_values(tmp_path / ".env") == {"LLM_MODEL": "openai/test", "LLM_API_KEY": "sample"}
+
+
+def test_local_catalog(tmp_path):
+    folder = tmp_path / "Lib/site-packages/litellm"
+    folder.mkdir(parents=True)
+    catalog = {
+        "openai/chat": {"litellm_provider": "openai", "mode": "chat"},
+        "openai/embed": {"litellm_provider": "openai", "mode": "embedding"},
+    }
+    (folder / "model_prices_and_context_window_backup.json").write_text(json.dumps(catalog))
+    assert llm.catalog(tmp_path) == {"openai": ["chat"]}
+
+
+@pytest.mark.parametrize("entry", ["dashboard", "wizard"])
+def test_bare_entry(tmp_path, entry):
+    script = Path(__file__).resolve().parents[1] / "bin" / entry
+    if sys.platform != "win32":
+        assert script.stat().st_mode & 0o111
+    args = ["--session"] if entry == "wizard" else ["--help"]
+    subprocess.run(  # noqa: S603
+        [sys.executable, "-IS", str(script), *args], cwd=tmp_path, input="\n", text=True, check=True, timeout=10
+    )

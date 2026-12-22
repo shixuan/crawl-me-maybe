@@ -7,7 +7,7 @@ import sys
 import pytest
 
 _PROBE = """
-from crawlme.cli import main
+from crawlme.ui.cli import main
 
 try:
     main()
@@ -47,7 +47,7 @@ def test_light_commands(tmp_path, args):
 
 def test_dedup_imports():
     modules = _modules("""
-from crawlme.cli.dedup import cmd_dedup
+from crawlme.ui.cli.dedup import cmd_dedup
 from crawlme.config import Settings
 from crawlme.llm import TokenBudget
 from crawlme.scheduler.pipelines.factory import create_dedup

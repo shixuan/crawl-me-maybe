@@ -7,13 +7,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from crawlme.cli import main
 from crawlme.errors import ErrorHandler
 from crawlme.goals.enhancer import EnhancedGoal, GoalEnhancer
 from crawlme.pioneer.ranker import LLMRanker
 from crawlme.runtime import Limits, Progress, RunState, Stats
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.crawl import CrawlPipeline
+from crawlme.ui.cli import main
 
 
 @pytest.fixture(autouse=True)
@@ -41,7 +41,7 @@ def _inert_llm_ranker(monkeypatch):
 def test_dedup_flag(flags, expected):
     with (
         patch("sys.argv", ["crawl", "run", "test", *flags]),
-        patch("crawlme.cli._dispatch", new_callable=AsyncMock) as dispatch,
+        patch("crawlme.ui.cli._dispatch", new_callable=AsyncMock) as dispatch,
     ):
         main()
     assert dispatch.call_args.args[0].dedup == expected
@@ -75,7 +75,7 @@ def _capturing_factory(captured: dict):
 def test_print_start(capsys):
     with (
         patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org", "--print-start"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory({})),
     ):
         main()
     event = json.loads(capsys.readouterr().out.splitlines()[0])
@@ -88,7 +88,7 @@ def test_seed_expansion_flag(flag, enabled):
     captured: dict = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", flag]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert captured["cfg"].expand_seeds is enabled
@@ -118,7 +118,7 @@ def test_flags_win(tmp_path):
         str(fake_results),
     ]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -150,7 +150,7 @@ def test_goal_enhanced(monkeypatch):
 
     monkeypatch.setattr(GoalEnhancer, "from_settings", _StubEnhancer.from_settings)
     with patch("sys.argv", ["crawl", "run", "test prompt", "--seeds", "https://example.com"]):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -176,7 +176,7 @@ def test_session_browser(_installed, tmp_path):
     state = str(session)
     argv = ["crawl", "run", "test prompt", "--seeds", "https://example.com", "--session", state]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -201,7 +201,7 @@ def test_analysis_off():
     captured: dict = {}
     argv = ["crawl", "run", "test prompt", "--seeds", "https://example.com", "--analysis", "off"]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -226,7 +226,7 @@ def test_prints_summary(capsys):
         return sched
 
     with patch("sys.argv", ["crawl", "run", "test prompt", "--seeds", "https://example.com"]):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capture):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capture):
             try:
                 main()
             except SystemExit:
@@ -246,11 +246,11 @@ def test_summary_in_log(tmp_path, capsys, log_format, log_level):
     import asyncio
     import logging
 
-    from crawlme.cli import _dispatch
-    from crawlme.cli.report import make_report
     from crawlme.config import Settings
     from crawlme.llm import TokenBudget
     from crawlme.logging import setup_logging, to_file
+    from crawlme.ui.cli import _dispatch
+    from crawlme.ui.cli.report import make_report
 
     scheduler = MagicMock()
     scheduler.pipeline.summary.return_value = {
@@ -266,7 +266,7 @@ def test_summary_in_log(tmp_path, capsys, log_format, log_level):
             budget = TokenBudget(limit=100)
             budget.record(12, 8, stage="dedup")
             report = make_report({**scheduler.pipeline.summary(), "state": "COMPLETED", "usage": budget.dump()})
-            with patch("crawlme.cli.run.cmd_run", AsyncMock(return_value=report)):
+            with patch("crawlme.ui.cli.run.cmd_run", AsyncMock(return_value=report)):
                 asyncio.run(_dispatch(argparse.Namespace(command="run")))
             captured = capsys.readouterr()
             saved = path.read_text()
@@ -286,7 +286,7 @@ def test_summary_in_log(tmp_path, capsys, log_format, log_level):
 
 
 def test_since_relative() -> None:
-    from crawlme.cli.cutoff import read_cutoff
+    from crawlme.ui.cli.cutoff import read_cutoff
 
     cutoff = read_cutoff("1 week", flag="--since")
     delta = datetime.datetime.now(datetime.timezone.utc) - cutoff
@@ -294,7 +294,7 @@ def test_since_relative() -> None:
 
 
 def test_since_absolute() -> None:
-    from crawlme.cli.cutoff import read_cutoff
+    from crawlme.ui.cli.cutoff import read_cutoff
 
     cutoff = read_cutoff("2026-08-01", flag="--since")
     assert cutoff.tzinfo is not None
@@ -304,7 +304,7 @@ def test_since_absolute() -> None:
 def test_offset_turns_around() -> None:
     """The same words mean a week back for what was published and a week
     forward for what is still to come."""
-    from crawlme.cli.cutoff import read_cutoff
+    from crawlme.ui.cli.cutoff import read_cutoff
 
     back = read_cutoff("1 week", flag="--since")
     ahead = read_cutoff("1 week", flag="--during", ahead=True)
@@ -313,7 +313,7 @@ def test_offset_turns_around() -> None:
 
 
 def test_since_garbage() -> None:
-    from crawlme.cli.cutoff import read_cutoff
+    from crawlme.ui.cli.cutoff import read_cutoff
 
     with pytest.raises(ValueError):
         read_cutoff("whenever", flag="--since")
@@ -327,7 +327,7 @@ def test_seeds_file(tmp_path):
     path.write_text('{"seeds":["https://example.com/a,b"],"allowed_domains":["example.com"]}')
     captured: dict = {}
     argv = ["crawl", "run", "news", "--seeds", str(path), "--since", "7 days", "--draining", "--dedup", "off"]
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
         main()
     cfg = captured["cfg"]
     assert cfg.prompt == "news"
@@ -343,7 +343,7 @@ def test_recall_flag(tmp_path):
     captured: dict = {}
     argv = ["crawl", "run", "p", "--seeds", "https://example.com", "--recall", "--result-dir", str(tmp_path)]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -357,7 +357,7 @@ def test_no_domain_limit(monkeypatch, tmp_path):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert captured["goal"].domain_budget == 0
@@ -379,7 +379,7 @@ def test_budget_explicit(_installed, tmp_path):
         str(tmp_path),
     ]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -392,7 +392,7 @@ def test_budget_aliases(tmp_path):
     captured: dict = {}
     argv = ["crawl", "run", "p", "--seeds", "https://example.com", "--max-pages", "7", "--result-dir", str(tmp_path)]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -416,7 +416,7 @@ def _installed():
     Settings would fail on the extras check instead, several steps
     before the thing they are about.
     """
-    with patch("crawlme.cli.run.importlib.util.find_spec", return_value=object()):
+    with patch("crawlme.ui.cli.run.importlib.util.find_spec", return_value=object()):
         yield
 
 
@@ -463,7 +463,10 @@ def test_missing_instagram(tmp_path, capsys, monkeypatch, file):
         path = tmp_path / "seeds.json"
         path.write_text('{"seeds": ["https://www.instagram.com/cafe/"]}')
         seeds = str(path)
-    with patch("sys.argv", ["crawl", "run", "test", "--seeds", seeds]), patch("crawlme.cli.run.create_crawl") as create:
+    with (
+        patch("sys.argv", ["crawl", "run", "test", "--seeds", seeds]),
+        patch("crawlme.ui.cli.run.create_crawl") as create,
+    ):
         with pytest.raises(SystemExit):
             main()
     create.assert_not_called()
@@ -486,7 +489,7 @@ def test_reddit_search_requires_matching_session(tmp_path, capsys, monkeypatch, 
     path = _session(tmp_path)
     with (
         patch("sys.argv", ["crawl", "run", "test", *flags, "--session", path]),
-        patch("crawlme.cli.run.create_crawl") as create,
+        patch("crawlme.ui.cli.run.create_crawl") as create,
         pytest.raises(SystemExit),
     ):
         main()
@@ -511,7 +514,7 @@ def test_multi_platform_session_check(tmp_path, monkeypatch, capsys, _installed)
     captured = {}
     with (
         patch("sys.argv", [*argv, str(reddit)]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert captured["cfg"].browser_storage_state == [instagram, str(reddit)]
@@ -525,7 +528,7 @@ def test_reddit_fetch_without_search(tmp_path, monkeypatch):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://reddit.com/r/coffee/"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert not captured["cfg"].expand_seeds
@@ -538,7 +541,7 @@ def test_instagram_env_session(tmp_path, monkeypatch, _installed):
     captured: dict = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://www.instagram.com/cafe/"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert captured["cfg"].browser_storage_state == [str(session)]
@@ -551,8 +554,8 @@ def test_instagram_env_session(tmp_path, monkeypatch, _installed):
 def test_no_feedparser(capsys):
     """It used to surface as an ImportError from inside seed discovery,
     naming a package the user never asked for."""
-    from crawlme.cli.run import _check_extras
     from crawlme.config import Settings
+    from crawlme.ui.cli.run import _check_extras
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
@@ -565,8 +568,8 @@ def test_no_feedparser(capsys):
 def test_no_playwright(capsys):
     """By the first fetch the run directory exists and the goal has
     already cost an LLM call."""
-    from crawlme.cli.run import _check_extras
     from crawlme.config import Settings
+    from crawlme.ui.cli.run import _check_extras
 
     with patch("importlib.util.find_spec", return_value=None):
         with pytest.raises(ValueError) as error:
@@ -599,7 +602,7 @@ def test_refused_exits_one(reason, code):
     weekly that is the difference between "no new posts" and "the
     session expired a month ago".
     """
-    from crawlme.cli.report import exit_code
+    from crawlme.ui.cli.report import exit_code
 
     assert exit_code(reason) == code
 
@@ -628,7 +631,7 @@ def test_session_sets_no_depth(_installed, tmp_path, flags, expected_depth):
         *flags,
     ]
     with patch("sys.argv", argv):
-        with patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+        with patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
             try:
                 main()
             except SystemExit:
@@ -664,7 +667,7 @@ def test_login_refusal_advice(tmp_path, domains, platform, expected, capsys, _in
 
     with (
         patch("sys.argv", ["crawl", "run", "test", "--seeds", "https://example.com", "--session", *paths]),
-        patch("crawlme.cli.run.create_crawl", side_effect=capture),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=capture),
         pytest.raises(SystemExit) as error,
     ):
         main()
@@ -686,7 +689,7 @@ def test_unjudged_page_count():
     """Fetching outruns analysis, so a run that stops on a target leaves
     pages it paid to fetch and never judged. Without this line, "not in
     the results" and "never looked at" read the same."""
-    from crawlme.cli.report import format_summary
+    from crawlme.ui.cli.report import format_summary
 
     out = format_summary(
         {"state": "COMPLETED", "reason": "MAX_RELEVANT", "pages_fetched": 78, "analyses": {"RELEVANT": 41}}
@@ -698,7 +701,7 @@ def test_target_overshoot():
     """Work already dispatched keeps landing after the target is met.
     Without the target beside the tally, one run asking for 15 and
     reporting 24 reads as the run ignoring what it was asked for."""
-    from crawlme.cli.report import format_summary
+    from crawlme.ui.cli.report import format_summary
 
     out = format_summary(
         {"state": "COMPLETED", "reason": "MAX_RELEVANT", "max_relevant": 15, "analyses": {"RELEVANT": 24}}
@@ -709,7 +712,7 @@ def test_target_overshoot():
 def test_retired_sources():
     """A run now ends by every source retiring, so without this it just
     reads as a drained frontier."""
-    from crawlme.cli.report import format_summary
+    from crawlme.ui.cli.report import format_summary
 
     out = format_summary(
         {
@@ -723,7 +726,7 @@ def test_retired_sources():
 
 
 def test_survivors_and_rejects():
-    from crawlme.cli.report import format_summary
+    from crawlme.ui.cli.report import format_summary
 
     out = format_summary(
         {
@@ -742,7 +745,7 @@ def test_survivors_and_rejects():
 def test_tokens_split_by_stage():
     """A single total cannot be argued with. One run spent 500k and the
     report could not say which stage to turn down."""
-    from crawlme.cli.report import format_summary
+    from crawlme.ui.cli.report import format_summary
 
     out = format_summary(
         {
@@ -766,13 +769,13 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     import asyncio
     import logging
 
-    from crawlme.cli import _dispatch
-    from crawlme.cli.report import make_report
     from crawlme.goals import Goal
     from crawlme.llm import TokenBudget
     from crawlme.runtime import Task
     from crawlme.scheduler.pipelines import Pipeline
     from crawlme.scheduler.pipelines.crawl import CrawlInput
+    from crawlme.ui.cli import _dispatch
+    from crawlme.ui.cli.report import make_report
 
     order = []
 
@@ -818,7 +821,7 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
     def write(text):
         assert order == ["pipeline closed", "clients closed"]
 
-    monkeypatch.setattr(f"crawlme.cli.{command}.cmd_{command}", cmd)
+    monkeypatch.setattr(f"crawlme.ui.cli.{command}.cmd_{command}", cmd)
     monkeypatch.setattr("crawlme.logging.config.write_report", write)
     call = _dispatch(argparse.Namespace(command=command))
     if outcome in {"failed", "invalid"}:
@@ -840,8 +843,8 @@ async def test_dispatch_cleanup_report(monkeypatch, capsys, outcome, command):
 
 @pytest.mark.parametrize("command", ["crawl", "replay", "dedup"])
 def test_shared_report_sections(command):
-    from crawlme.cli.report import make_report
     from crawlme.llm import TokenBudget
+    from crawlme.ui.cli.report import make_report
 
     budget = TokenBudget(0)
     budget.record(12, 4, cached_tokens=8, reasoning_tokens=2, stage="dedup")
@@ -873,7 +876,7 @@ def test_shared_report_sections(command):
 
 @pytest.fixture(autouse=True)
 def no_cli_monitor(monkeypatch):
-    monkeypatch.setattr("crawlme.cli.run.create_monitor", lambda pipeline: None)
+    monkeypatch.setattr("crawlme.ui.cli.run.create_monitor", lambda pipeline: None)
 
 
 @pytest.mark.parametrize(
@@ -890,8 +893,8 @@ def test_platform_expansion_flags(tmp_path, seeds, conflict, monkeypatch):
         argv += ["--seeds", seeds]
     with (
         patch("sys.argv", argv),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
-        patch("crawlme.cli.run.logger.warning") as warning,
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.logger.warning") as warning,
     ):
         main()
     assert captured["cfg"].expand_seeds is True
@@ -913,7 +916,7 @@ def test_multiple_session_files(tmp_path, repeated, _installed):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "test", *flags]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     cfg = captured["cfg"]
@@ -952,7 +955,7 @@ def test_run_preset(tmp_path, monkeypatch):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "--preset", "weekly"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     cfg = captured["cfg"]
@@ -979,7 +982,7 @@ def test_run_preset(tmp_path, monkeypatch):
         "--dedup",
         "off",
     ]
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
         main()
     cfg = captured["cfg"]
     assert cfg.prompt == "updates"
@@ -1006,7 +1009,7 @@ def test_save_run_preset(tmp_path, monkeypatch):
     path = tmp_path / "seeds.json"
     path.write_text('{"seeds":["https://example.org/a,b"], "allowed_domains":["example.org"]}')
     argv = ["crawl", "run", "news", "--seeds", str(path), "--save-preset", "weekly", "--draining"]
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory({})):
         main()
     path.unlink()
     saved = preset.load("weekly")
@@ -1015,11 +1018,11 @@ def test_save_run_preset(tmp_path, monkeypatch):
     assert saved["max_pages"] == 0
 
     argv = ["crawl", "run", "--preset", "weekly", "--page-budget", "8", "--save-preset", "copy"]
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory({})):
         main()
     assert preset.load("copy")["max_pages"] == 8
     assert preset.load("weekly") == saved
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl") as create, pytest.raises(SystemExit):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl") as create, pytest.raises(SystemExit):
         main()
     create.assert_not_called()
 
@@ -1031,7 +1034,10 @@ def test_update_preset(tmp_path, monkeypatch):
     preset.save("daily", Settings(prompt="news", seeds=["https://example.org"], max_pages=5))
     argv = ["crawl", "run", "--preset", "daily", "--page-budget", "8"]
     for flags, expected in [([], 5), (["--update-preset"], 8)]:
-        with patch("sys.argv", argv + flags), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+        with (
+            patch("sys.argv", argv + flags),
+            patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory({})),
+        ):
             main()
         assert preset.load("daily")["max_pages"] == expected
 
@@ -1061,7 +1067,7 @@ def test_default_sessions(tmp_path, monkeypatch, _installed, use_seeds):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "news", *flags]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     expected = {"instagram"} if use_seeds else {"instagram", "reddit"}
@@ -1080,7 +1086,7 @@ def test_skip_unrelated_sessions(tmp_path, monkeypatch):
     captured = {}
     with (
         patch("sys.argv", ["crawl", "run", "news", "--seeds", "https://example.org/"]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     assert not captured["cfg"].browser_storage_state
@@ -1098,7 +1104,7 @@ def test_session_precedence(tmp_path, monkeypatch, _installed, explicit):
     if explicit:
         argv.extend(["--session", custom])
     captured = {}
-    with patch("sys.argv", argv), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
+    with patch("sys.argv", argv), patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)):
         main()
     assert captured["cfg"].browser_storage_state == [custom]
 
@@ -1156,7 +1162,7 @@ def test_clear_preset(tmp_path, monkeypatch):
     ]
     with (
         patch("sys.argv", ["crawl", "run", "--preset", "weekly", *flags]),
-        patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
+        patch("crawlme.ui.cli.run.create_crawl", side_effect=_capturing_factory(captured)),
     ):
         main()
     cfg = captured["cfg"]

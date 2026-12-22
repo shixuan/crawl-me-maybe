@@ -4,28 +4,16 @@ import os
 import subprocess
 from pathlib import Path
 
-from crawlme.platforms import SOURCES, session_command, session_path
+from crawlme.config.session import session_options
+from crawlme.platforms import session_command
+from crawlme.ui import BIN, ROOT
 
-from . import BIN, ROOT
 from .ui import accent, choose, choose_one, option, section
-
-
-def session_options() -> dict:
-    return {
-        name: {
-            "label": config["label"],
-            "required_for": config["session"]["required_for"],
-            "path": session_path(name),
-            "exists": (ROOT / session_path(name)).is_file(),
-        }
-        for name, config in SOURCES.items()
-        if "session" in config
-    }
 
 
 def select_sources() -> list[str]:
     section("Browser sessions")
-    names = session_options()
+    names = session_options(ROOT)
     options = {str(i): name for i, name in enumerate(names, 1)}
     for number, name in options.items():
         option(number, names[name]["label"])
@@ -35,7 +23,7 @@ def select_sources() -> list[str]:
 
 def configure_sessions(sources: list[str]) -> None:
     crawl = BIN / ("crawl.exe" if os.name == "nt" else "crawl")
-    options = session_options()
+    options = session_options(ROOT)
     for source in sources:
         if source not in options:
             continue
@@ -59,7 +47,8 @@ def configure_sessions(sources: list[str]) -> None:
                     print(accent(session_command(source, executable=str(crawl))))
                 break
             if not crawl.is_file():
-                raise SystemExit("Run python3 scripts/wizard.py --env first and select the platform.")
+                wizard = "py bin/wizard" if os.name == "nt" else "./bin/wizard"
+                raise SystemExit(f"Run {wizard} --env first and select the platform.")
             command = [str(crawl), "session", path, "--feed", source]
             if Path(path).exists():
                 replace = choose_one(f"Replace {path}? (y/n)", "yn")

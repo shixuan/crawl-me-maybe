@@ -13,7 +13,6 @@ from pathlib import Path
 import pytest
 
 from crawlme.analysis import AnalysisError, AnalysisResult
-from crawlme.cli.replay import run_replay
 from crawlme.config import Settings
 from crawlme.digest import Page
 from crawlme.errors import Error, ErrorHandler, ErrorPolicy, Kind
@@ -23,6 +22,7 @@ from crawlme.persist import Storage
 from crawlme.persist.read import find_run_dir
 from crawlme.runtime import Task
 from crawlme.scheduler.pipelines.replay import ReplayError
+from crawlme.ui.cli.replay import run_replay
 from crawlme.urls import URL
 
 

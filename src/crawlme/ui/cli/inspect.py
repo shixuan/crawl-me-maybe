@@ -14,11 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from crawlme.cli.cutoff import read_cutoff
 from crawlme.config import Settings
 from crawlme.errors import Error, Kind
 from crawlme.persist import read_results
 from crawlme.persist.read import find_run_dir
+from crawlme.ui.cli.cutoff import read_cutoff
 from crawlme.util.dates import LATER, OVER, UNDATED, group_of
 
 

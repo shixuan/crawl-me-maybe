@@ -21,8 +21,8 @@ from crawlme.llm import LLMResponse
 from crawlme.persist import Storage, read_results
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.dedup import DedupPipeline
+from crawlme.ui.dashboard import reader
 from crawlme.urls import URL
-from dashboard import reader
 
 
 def page(text):
@@ -227,7 +227,7 @@ async def test_items_replay_and_groups(tmp_path, capsys):
     assert shown["groups"] == []
     assert sorted(row["classification"] for row in shown["rows"]) == ["IRRELEVANT", "RELEVANT"]
 
-    from crawlme.cli.inspect import InspectData, _export
+    from crawlme.ui.cli.inspect import InspectData, _export
 
     data = InspectData(
         task_id="test",

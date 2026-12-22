@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 
-from dashboard.serve import Handler as DashboardHandler
+from crawlme.ui.dashboard.serve import Handler as DashboardHandler
 
 
 @pytest.fixture(scope="module")
@@ -167,7 +167,7 @@ def completed_run(tmp_path_factory):
             [
                 sys.executable,
                 "-c",
-                "from crawlme.cli import main; main()",
+                "from crawlme.ui.cli import main; main()",
                 "run",
                 "Find free workshops",
                 "--seeds",
@@ -212,7 +212,7 @@ def completed_run(tmp_path_factory):
             assert db.execute("SELECT count(*) FROM page_analyses WHERE classification='IRRELEVANT'").fetchone()[0] >= 1
         inspect_env = {**env, "RESULT_DIR": str(root / "results")}
         exported = subprocess.run(  # noqa: S603
-            [sys.executable, "-c", "from crawlme.cli import main; main()", "inspect", task, "--export", "json"],
+            [sys.executable, "-c", "from crawlme.ui.cli import main; main()", "inspect", task, "--export", "json"],
             cwd=root,
             env=inspect_env,
             capture_output=True,

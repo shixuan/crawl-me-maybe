@@ -6,7 +6,6 @@ import argparse
 import logging
 from pathlib import Path
 
-from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.llm import TokenBudget
 from crawlme.logging import setup_logging
@@ -14,6 +13,7 @@ from crawlme.persist import Storage
 from crawlme.persist.read import find_run_dir, goal_from_row
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.factory import create_dedup
+from crawlme.ui.cli.report import Report, make_report
 
 logger = logging.getLogger(__name__)
 

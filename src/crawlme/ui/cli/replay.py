@@ -6,7 +6,6 @@ import argparse
 from dataclasses import asdict
 from typing import TYPE_CHECKING
 
-from crawlme.cli.report import Report, make_report
 from crawlme.config import Settings
 from crawlme.llm import TokenBudget
 from crawlme.logging import setup_logging
@@ -15,6 +14,7 @@ from crawlme.persist.read import find_run_dir, task_from_row
 from crawlme.scheduler.engine import create_engine
 from crawlme.scheduler.pipelines.factory import create_replay
 from crawlme.scheduler.pipelines.replay import ReplayInput, ReplayResult
+from crawlme.ui.cli.report import Report, make_report
 
 if TYPE_CHECKING:
     from crawlme.analysis import Analyzer

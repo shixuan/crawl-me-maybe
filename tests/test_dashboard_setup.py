@@ -1,16 +1,19 @@
 """First-run dashboard behavior without installing packages on the test host."""
 
+import json
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
+from importlib import metadata
 from threading import Thread
 from unittest.mock import Mock, call, patch
 
 import httpx
 import pytest
 
-from dashboard import bootstrap
-from dashboard.jobs import BusyError
-from dashboard.serve import Handler, SetupHandler
+from crawlme.ui import install
+from crawlme.ui.dashboard import bootstrap
+from crawlme.ui.dashboard.jobs import BusyError
+from crawlme.ui.dashboard.serve import Handler, SetupHandler
 
 
 @contextmanager
@@ -86,7 +89,7 @@ def test_setup_body_limit(setup_request, headers):
 
 def test_setup_deadline(setup_request):
     setup_request.rfile.read1.return_value = b"x"
-    with patch("dashboard.serve.monotonic", side_effect=[0, 0.25, 1.1]):
+    with patch("crawlme.ui.dashboard.serve.monotonic", side_effect=[0, 0.25, 1.1]):
         setup_request.do_POST()
     setup_request.rfile.read1.assert_called_once_with(5)
     setup_request.connection.settimeout.assert_any_call(0.75)
@@ -97,6 +100,25 @@ def test_setup_timeout(setup_request):
     setup_request.do_POST()
     setup_request.connection.settimeout.assert_called_with(None)
     setup_request._json.assert_called_once_with({"error": "no request body expected"}, 400)
+
+
+@pytest.mark.parametrize("target", ["crawlme.cli:main", "crawlme.ui.cli:main", None])
+def test_cli_entry(tmp_path, monkeypatch, target):
+    monkeypatch.setattr(install, "ROOT", tmp_path)
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo"\nversion = "1"\ndependencies = []\n[project.scripts]\ncrawl = "crawlme.ui.cli:main"\n'
+    )
+    origin = {"url": tmp_path.as_uri(), "dir_info": {"editable": True}}
+    dist = Mock(version="1")
+    dist.read_text.return_value = json.dumps(origin)
+    dist.entry_points = [metadata.EntryPoint("crawl", target, "console_scripts")] if target else []
+    with patch.object(metadata, "distribution", return_value=dist), patch.object(install.subprocess, "run") as run:
+        run.return_value.returncode = 0
+        current = target == "crawlme.ui.cli:main"
+        assert bootstrap.installed() is current
+        run.assert_not_called()
+        assert install.dependencies_ready([]) is current
+        assert run.called is current
 
 
 def test_install_retry():
@@ -155,7 +177,7 @@ def test_project_python(tmp_path, monkeypatch, ready):
 
 
 def test_invalid_env(tmp_path, monkeypatch):
-    from dashboard import crawls
+    from crawlme.ui.dashboard import crawls
 
     monkeypatch.setattr(crawls, "ROOT", tmp_path)
     monkeypatch.delenv("LLM_CONCURRENCY", raising=False)

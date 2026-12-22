@@ -8,8 +8,8 @@ from contextlib import closing
 import pytest
 
 from crawlme.checkpoint import VERSION, decode_checkpoint
-from crawlme.cli import main
 from crawlme.config import Settings, preset
+from crawlme.ui.cli import main
 
 
 @pytest.fixture(autouse=True)

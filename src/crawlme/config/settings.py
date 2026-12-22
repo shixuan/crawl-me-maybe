@@ -146,3 +146,6 @@ def _fields_for(scope: Scope) -> frozenset[str]:
 ENV_FIELDS = _fields_for(Scope.ENV)
 PRESET_FIELDS = _fields_for(Scope.PRESET)
 CHECKPOINT_FIELDS = _fields_for(Scope.CHECKPOINT)
+
+# Built-in defaults for components constructed without a run. Never read .env at import time.
+DEFAULTS = Settings.model_construct()

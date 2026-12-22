@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initDashboard } from '../../dashboard/static/js/dashboard.js';
+import { initDashboard } from '../../src/crawlme/ui/dashboard/static/js/dashboard.js';
 
 class Element {
   children = [];

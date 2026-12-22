@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from dashboard import reader
+from crawlme.ui.dashboard import reader
 
 WITH_DATES = "starts_on TEXT DEFAULT '', ends_on TEXT DEFAULT '',"
 

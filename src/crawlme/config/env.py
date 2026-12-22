@@ -4,23 +4,21 @@ from __future__ import annotations
 
 import re
 import tempfile
+from collections.abc import Mapping
 from pathlib import Path
 from threading import Lock
 
-from . import ROOT
-
-ENV = ROOT / ".env"
 lock = Lock()
 
 
-def read() -> dict[str, str]:
+def read(path: Path) -> dict[str, str]:
     # Initial CLI setup can write an explicit key before dependencies exist.
     from dotenv import dotenv_values
 
-    return {key.lower(): value or "" for key, value in dotenv_values(ENV, interpolate=False).items()}
+    return {key.lower(): value or "" for key, value in dotenv_values(path, interpolate=False).items()}
 
 
-def validate(data: dict, allowed: set[str]) -> None:
+def validate(data: Mapping[str, object], allowed: set[str]) -> None:
     if not data or not data.keys() <= allowed:
         raise ValueError("Unknown or missing settings.")
     for value in data.values():
@@ -28,8 +26,7 @@ def validate(data: dict, allowed: set[str]) -> None:
             raise ValueError("Enter a single, literal value for each field.")
 
 
-def write(settings: dict[str, str], *, skip_empty_new: bool = False) -> None:
-    path = ENV
+def write(path: Path, settings: dict[str, str], *, skip_empty_new: bool = False) -> None:
     text = path.read_text(encoding="utf-8") if path.exists() else ""
     original = text
     # Consume quoted multiline values as one assignment so their contents stay intact.

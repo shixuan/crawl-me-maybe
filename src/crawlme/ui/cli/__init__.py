@@ -11,14 +11,14 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from crawlme.cli import session
 from crawlme.config import DEFAULTS
 from crawlme.errors import Error
 from crawlme.logging.config import LOG_LEVELS
 from crawlme.platforms import FEED_NAMES
+from crawlme.ui.cli import session
 
 if TYPE_CHECKING:
-    from crawlme.cli.report import Report
+    from crawlme.ui.cli.report import Report
 
 
 def main() -> None:
@@ -259,19 +259,19 @@ async def _run_pipeline(args: argparse.Namespace) -> Report:
 
     try:
         if args.command == "run":
-            from crawlme.cli.run import cmd_run
+            from crawlme.ui.cli.run import cmd_run
 
             return await cmd_run(args)
         if args.command == "resume":
-            from crawlme.cli.resume import cmd_resume
+            from crawlme.ui.cli.resume import cmd_resume
 
             return await cmd_resume(args)
         if args.command == "replay":
-            from crawlme.cli.replay import cmd_replay
+            from crawlme.ui.cli.replay import cmd_replay
 
             return await cmd_replay(args)
         if args.command == "dedup":
-            from crawlme.cli.dedup import cmd_dedup
+            from crawlme.ui.cli.dedup import cmd_dedup
 
             return await cmd_dedup(args)
         raise ValueError(f"Unknown command: {args.command}")
@@ -282,15 +282,15 @@ async def _run_pipeline(args: argparse.Namespace) -> Report:
 async def _dispatch(args: argparse.Namespace) -> None:
     try:
         if args.command == "list":
-            from crawlme.cli.list import cmd_list
+            from crawlme.ui.cli.list import cmd_list
 
             return await cmd_list(args)
         if args.command == "preset":
-            from crawlme.cli.preset import cmd_preset
+            from crawlme.ui.cli.preset import cmd_preset
 
             return await cmd_preset(args)
         if args.command == "inspect":
-            from crawlme.cli.inspect import cmd_inspect
+            from crawlme.ui.cli.inspect import cmd_inspect
 
             return await cmd_inspect(args)
         if args.command == "session":
@@ -299,7 +299,7 @@ async def _dispatch(args: argparse.Namespace) -> None:
     except (Error, ValueError) as exc:
         message = str(exc)
         if isinstance(exc, Error) and exc.source == "session" and exc.code in {"session_missing", "session_invalid"}:
-            from crawlme.cli.report import session_advice
+            from crawlme.ui.cli.report import session_advice
 
             message += "\n  " + session_advice(
                 file_path=str(exc.details["path"]), replace=exc.code == "session_invalid"

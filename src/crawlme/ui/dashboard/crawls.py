@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Container
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from crawlme.config import Settings, preset
+from crawlme.config.session import session_options
 from crawlme.errors import Error
 from crawlme.logging.config import LOG_LEVELS
 from crawlme.platforms import FEEDS, SOURCES
-from scripts.wizard import ROOT
-from scripts.wizard.session import session_options
+from crawlme.ui import ROOT
 
 # Only these inputs can cross the process boundary. The server owns all paths.
 _LIMITS = {
@@ -47,11 +49,11 @@ _FIELDS = {
 _ALLOWED = _FIELDS.union(_LIMITS, _CHOICES, _SWITCHES)
 
 
-def options() -> dict:
-    settings = Settings(_env_file=ROOT / ".env")
+def options() -> dict[str, Any]:
+    settings = Settings(_env_file=ROOT / ".env")  # type: ignore[call-arg]  # BaseSettings runtime argument
     return {
         "platforms": {name: SOURCES[name]["label"] for name in FEEDS},
-        "sessions": session_options(),
+        "sessions": session_options(ROOT),
         "presets": preset.names(),
         "limits": {
             flag: {"label": label, "default": getattr(settings, field)} for flag, (label, field) in _LIMITS.items()
@@ -62,7 +64,7 @@ def options() -> dict:
     }
 
 
-def _preset_form(cfg: Settings) -> dict:
+def _preset_form(cfg: Settings) -> dict[str, Any]:
     """Project the saved task onto the same controls as a fresh crawl."""
     return {
         "prompt": cfg.prompt,
@@ -81,7 +83,7 @@ def _preset_form(cfg: Settings) -> dict:
     }
 
 
-def manage_preset(data: dict, results: Path) -> dict:
+def manage_preset(data: dict[str, Any], results: Path) -> dict[str, Any]:
     action = data.get("action")
     name = data.get("name")
     if not isinstance(name, str) or not name:
@@ -106,23 +108,24 @@ def manage_preset(data: dict, results: Path) -> dict:
     raise ValueError("Unknown preset action.")
 
 
-def _names(value: object, allowed: dict) -> list[str]:
+def _names(value: object, allowed: Container[str]) -> list[str]:
     if not isinstance(value, list) or any(not isinstance(item, str) or item not in allowed for item in value):
         raise ValueError("Choose a listed platform or saved session.")
     return list(dict.fromkeys(value))
 
 
-def _seed_args(data: dict, seed_path: Path | None) -> list[str]:
+def _seed_args(data: dict[str, Any], seed_path: Path | None) -> list[str]:
     args: list[str] = []
     seeds = [part.strip() for part in data.get("seeds", "").replace(",", "\n").splitlines() if part.strip()]
     if "seed-file" in data:
         if seeds or seed_path is None:
             raise ValueError("Choose either a JSON file or manual seed URLs.")
         content = data["seed-file"]
-        seeds = content.get("seeds") if isinstance(content, dict) else content
+        urls = content.get("seeds") if isinstance(content, dict) else content
         domains = content.get("allowed_domains", []) if isinstance(content, dict) else []
-        if not isinstance(seeds, list) or not seeds or not all(isinstance(url, str) for url in seeds):
+        if not isinstance(urls, list) or not urls or not all(isinstance(url, str) for url in urls):
             raise ValueError("Choose a JSON array of URLs or an object with a non-empty seeds array.")
+        seeds = urls
         if not isinstance(domains, list) or not all(isinstance(domain, str) for domain in domains):
             raise ValueError("allowed_domains must be an array of domain names.")
     for seed in seeds:
@@ -152,9 +155,9 @@ def _seed_args(data: dict, seed_path: Path | None) -> list[str]:
     return args
 
 
-def _session_args(data: dict) -> list[str]:
+def _session_args(data: dict[str, Any]) -> list[str]:
     args = []
-    sessions = session_options()
+    sessions = session_options(ROOT)
     for name in _names(data.get("session", []), sessions):
         if not sessions[name]["exists"]:
             raise ValueError("The selected session is missing. Create it on the sessions page.")
@@ -162,8 +165,8 @@ def _session_args(data: dict) -> list[str]:
     return args
 
 
-def _saved_run(data: dict, results: Path, fields: set[str]) -> dict:
-    from dashboard.reader import list_runs
+def _saved_run(data: dict[str, Any], results: Path, fields: set[str]) -> dict[str, Any]:
+    from crawlme.ui.dashboard.reader import list_runs
 
     if not data.keys() <= {"task", "log-level", "max-tokens", *fields}:
         raise ValueError("Unknown run option.")
@@ -175,8 +178,8 @@ def _saved_run(data: dict, results: Path, fields: set[str]) -> dict:
     return run
 
 
-def dedup_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
-    from dashboard.reader import goal_prompt
+def dedup_arguments(data: dict[str, Any], results: Path) -> tuple[list[str], dict[str, Any]]:
+    from crawlme.ui.dashboard.reader import goal_prompt
 
     run = _saved_run(data, results, {"goal"})
     goal = data.get("goal", run["goal_id"])
@@ -185,7 +188,7 @@ def dedup_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
     return args + _job_options(data), {**run, "goal_id": goal, "prompt": prompt}
 
 
-def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
+def replay_arguments(data: dict[str, Any], results: Path) -> tuple[list[str], dict[str, Any]]:
     from crawlme.goals import Goal
 
     switches = ("force", "reextract")
@@ -205,7 +208,7 @@ def replay_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
     return args + _job_options(data, "limit", "analyzer-max-chars", "dedup"), run
 
 
-def _job_options(data: dict, *extra: str) -> list[str]:
+def _job_options(data: dict[str, Any], *extra: str) -> list[str]:
     args = []
     for flag in ("max-tokens", "log-level", *extra):
         value = data.get(flag, "").strip()
@@ -219,8 +222,8 @@ def _job_options(data: dict, *extra: str) -> list[str]:
     return args
 
 
-def resume_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
-    from dashboard.reader import list_runs
+def resume_arguments(data: dict[str, Any], results: Path) -> tuple[list[str], dict[str, Any]]:
+    from crawlme.ui.dashboard.reader import list_runs
 
     if not data.keys() <= {"task", "session", "log-level"}:
         raise ValueError("Unknown resume option.")
@@ -236,7 +239,7 @@ def resume_arguments(data: dict, results: Path) -> tuple[list[str], dict]:
     return args, run
 
 
-def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[str]:
+def arguments(data: dict[str, Any], results: Path, seed_path: Path | None = None) -> list[str]:
     if not data.keys() <= _ALLOWED:
         raise ValueError("Unknown crawl option.")
     for key, value in data.items():

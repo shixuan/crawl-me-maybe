@@ -9,8 +9,8 @@ from threading import Lock, Thread
 from typing import Any
 
 from crawlme.browser import Browser, login
-from scripts.wizard import ROOT
-from scripts.wizard.session import session_options
+from crawlme.config.session import session_options
+from crawlme.ui import ROOT
 
 _BUSY = {"opening", "waiting", "saving", "cancelling"}
 
@@ -25,7 +25,7 @@ class Sessions:
         self._id = ""
         self._error = ""
 
-    def status(self) -> dict:
+    def status(self) -> dict[str, Any]:
         with self._lock:
             return {
                 "state": self._state,
@@ -34,10 +34,10 @@ class Sessions:
                 "desktop": self._desktop,
                 "id": self._id,
                 "error": self._error,
-                "platforms": session_options(),
+                "platforms": session_options(ROOT),
             }
 
-    def handle(self, data: dict) -> None:
+    def handle(self, data: dict[str, Any]) -> None:
         action = data.get("action")
         with self._lock:
             if action == "start":
@@ -52,11 +52,11 @@ class Sessions:
             else:
                 raise ValueError("This action is unavailable for the current login.")
 
-    def _start(self, data: dict) -> None:
+    def _start(self, data: dict[str, Any]) -> None:
         if self._state in _BUSY:
             raise ValueError("Finish or cancel the current login first.")
         source = data.get("source")
-        options = session_options()
+        options = session_options(ROOT)
         if not isinstance(source, str) or source not in options:
             raise ValueError("Choose a supported platform.")
         if data.keys() - {"action", "source", "replace", "port", "desktop"}:

@@ -7,7 +7,7 @@ Prefer a browser? Open the [dashboard](../README.md#quick-start).
 **Run the full setup wizard** from the project folder with Python 3.10 or later.
 
 ```bash
-python3 scripts/wizard.py
+./bin/wizard
 ```
 
 Choose your provider and model, then paste your API key. The wizard saves them in `.env` and installs dependencies. This example only needs web pages, so you can skip **Optional sources**.
@@ -29,12 +29,12 @@ crawl inspect <task-id>
 
 ## Install
 
-Run `python3 scripts/wizard.py` for the full setup. To repeat just one step, use one of these options.
+Run `./bin/wizard` for the full setup. To repeat just one step, use one of these options.
 
 ```bash
-python3 scripts/wizard.py --model    # Choose a model and save credentials in .env
-python3 scripts/wizard.py --env      # Install dependencies and optional sources
-python3 scripts/wizard.py --session  # Choose platforms and save browser sessions
+./bin/wizard --model    # Choose a model and save credentials in .env
+./bin/wizard --env      # Install dependencies and optional sources
+./bin/wizard --session  # Choose platforms and save browser sessions
 ```
 
 ### Manual installation
@@ -50,7 +50,7 @@ cp -n .env.example .env
 
 Set `LLM_MODEL` and `LLM_API_KEY` in `.env`. For a custom endpoint, set `LLM_BASE_URL` as well. Without an API key or endpoint, the crawler can fetch pages but skips model-based search, ranking and extraction.
 
-In Windows PowerShell, run `py scripts/wizard.py` and activate with `.\.venv\Scripts\Activate.ps1`.
+In Windows PowerShell, run `py bin/wizard` and activate with `.\.venv\Scripts\Activate.ps1`.
 
 ## Source examples
 
