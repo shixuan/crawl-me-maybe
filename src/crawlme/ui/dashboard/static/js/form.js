@@ -48,3 +48,10 @@ export function checkboxes(container, name, items) {
     container.append(label);
   }
 }
+
+export function setNumberRules(input, { type, minimum, maximum }) {
+  input.type = "number";
+  input.step = type === "integer" ? "1" : "any";
+  if (minimum != null) input.min = String(minimum);
+  if (maximum != null) input.max = String(maximum);
+}

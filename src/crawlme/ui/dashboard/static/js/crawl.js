@@ -1,6 +1,6 @@
 import { crawlOptions, fetchRuns, managePreset, startCrawl } from "./api.js";
 import { openDialog } from "./dialog.js";
-import { bindForm, checkboxes } from "./form.js";
+import { bindForm, checkboxes, setNumberRules } from "./form.js";
 import { bindSelect } from "./select.js";
 
 function bindSeeds(form, items, file) {
@@ -32,15 +32,8 @@ function bindSeeds(form, items, file) {
 
 function buildOptions(form, defaults) {
   const selects = new Map();
-  const limits = form.querySelector("#crawl-limits");
   for (const [name, field] of Object.entries(defaults.limits)) {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "number";
-    input.min = "0";
-    input.name = name;
-    label.append(field.label, input);
-    limits.append(label);
+    setNumberRules(form.elements[name], field);
   }
   for (const [name, values] of Object.entries(defaults.choices)) {
     const select = form.elements[name];
@@ -102,7 +95,7 @@ function bindCrawlForm(form, defaults) {
       } else {
         input.value = value ?? "";
         if (input.type === "number") {
-          input.placeholder = value ?? defaults.limits[input.name]?.default ?? defaults.analyzer_chars;
+          input.placeholder = value ?? defaults.limits[input.name].default;
         }
         if (selects.has(input)) {
           input.options[0].text = presetName ? "use preset" : "default";

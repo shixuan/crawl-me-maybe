@@ -162,8 +162,9 @@ class Handler(LocalHandler):
             self._json({"error": "Unexpected dashboard error."}, 500)
 
     def _settings(self, path: str, data: dict[str, Any] | None = None) -> None:
-        from crawlme.config import llm, prefs
+        from crawlme.config import llm
         from crawlme.ui import install
+        from crawlme.ui.dashboard import prefs
         from crawlme.ui.dashboard.sessions import sessions
 
         if data is None:

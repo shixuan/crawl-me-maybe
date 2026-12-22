@@ -94,7 +94,7 @@ function bindAction(command, actions, currentRun) {
       const level = form.elements["log-level"];
       level.replaceChildren(new Option("default", ""), ...data.choices["log-level"].map(value => new Option(value)));
       bindSelect(level);
-      if (replay) form.elements["analyzer-max-chars"].placeholder = data.analyzer_chars;
+      if (replay) form.elements["analyzer-max-chars"].placeholder = data.limits["analyzer-max-chars"].default;
       message("");
       return async fields => {
         const options = Object.fromEntries(fields);

@@ -15,15 +15,17 @@ from crawlme.errors import Error
 from crawlme.logging.config import LOG_LEVELS
 from crawlme.platforms import FEEDS, SOURCES
 from crawlme.ui import ROOT
+from crawlme.ui.dashboard.prefs import rules
 
 # Only these inputs can cross the process boundary. The server owns all paths.
 _LIMITS = {
-    "page-budget": ("pages", "max_pages"),
-    "token-budget": ("tokens", "max_tokens"),
-    "time-budget": ("seconds", "max_duration_sec"),
-    "max-relevant": ("relevant pages", "max_relevant"),
-    "depth-limit": ("link depth", "depth_limit"),
-    "domain-budget": ("pages per domain", "domain_budget"),
+    "page-budget": "max_pages",
+    "token-budget": "max_tokens",
+    "time-budget": "max_duration_sec",
+    "max-relevant": "max_relevant",
+    "depth-limit": "depth_limit",
+    "domain-budget": "domain_budget",
+    "analyzer-max-chars": "analyzer_max_chars",
 }
 _SWITCHES = {"expand-seeds": "expand_seeds", "ignore-robots": "ignore_robots", "recall": "recall"}
 _CHOICES = {
@@ -44,7 +46,6 @@ _FIELDS = {
     "session",
     "since",
     "allowed-domains",
-    "analyzer-max-chars",
 }
 _ALLOWED = _FIELDS.union(_LIMITS, _CHOICES, _SWITCHES)
 
@@ -55,12 +56,9 @@ def options() -> dict[str, Any]:
         "platforms": {name: SOURCES[name]["label"] for name in FEEDS},
         "sessions": session_options(ROOT),
         "presets": preset.names(),
-        "limits": {
-            flag: {"label": label, "default": getattr(settings, field)} for flag, (label, field) in _LIMITS.items()
-        },
+        "limits": {flag: {**rules(field), "default": getattr(settings, field)} for flag, field in _LIMITS.items()},
         "choices": _CHOICES,
         "switches": {flag: getattr(settings, field) for flag, field in _SWITCHES.items()},
-        "analyzer_chars": settings.analyzer_max_chars,
     }
 
 
@@ -77,8 +75,7 @@ def _preset_form(cfg: Settings) -> dict[str, Any]:
         "analysis": "on" if cfg.analysis_enabled else "off",
         "dedup": "on" if cfg.dedup_enabled else "off",
         "log-level": cfg.log_level,
-        "analyzer-max-chars": cfg.analyzer_max_chars,
-        **{flag: getattr(cfg, field) for flag, (_, field) in _LIMITS.items()},
+        **{flag: getattr(cfg, field) for flag, field in _LIMITS.items()},
         **{flag: getattr(cfg, field) for flag, field in _SWITCHES.items()},
     }
 
@@ -277,7 +274,7 @@ def arguments(data: dict[str, Any], results: Path, seed_path: Path | None = None
                 raise ValueError("Platform search requires seed expansion.")
             continue
         args.append(f"--{flag}" if value == "on" else f"--no-{flag}")
-    for flag in (*_LIMITS, "analyzer-max-chars", *_CHOICES, "since", "allowed-domains"):
+    for flag in (*_LIMITS, *_CHOICES, "since", "allowed-domains"):
         value = data.get(flag, "").strip()
         if not value:
             if data.get("preset") and flag in ("since", "allowed-domains") and flag in data:
@@ -286,9 +283,8 @@ def arguments(data: dict[str, Any], results: Path, seed_path: Path | None = None
                     continue
                 args.append(f"--{flag}=")
             continue
-        if flag in _LIMITS or flag == "analyzer-max-chars":
-            if not value.isascii() or not value.isdecimal():
-                raise ValueError(f"Enter a non-negative integer for {flag}.")
+        if flag in _LIMITS:
+            value = str(Settings.parse_value(_LIMITS[flag], value))
         if flag in _CHOICES and value not in _CHOICES[flag]:
             raise ValueError(f"Invalid {flag} option.")
         args.append(f"--{flag}={value}")

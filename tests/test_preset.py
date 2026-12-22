@@ -134,6 +134,13 @@ def test_private_settings(key):
         decode_checkpoint(_snapshot({**Settings().checkpoint_dump(), **injected}), "test")
 
 
+def test_checkpoint_zero_limits():
+    saved = Settings(_env_file=None).checkpoint_dump()
+    saved.update(llm_max_output_tokens=0, fetch_timeout_read=0)
+    _, restored = decode_checkpoint(_snapshot(saved), "test")
+    assert restored.llm_max_output_tokens == restored.fetch_timeout_read == 0
+
+
 def test_incomplete_checkpoint():
     saved = Settings(prompt="news").checkpoint_dump()
     del saved["seeds"]

@@ -5,9 +5,9 @@ from __future__ import annotations
 import json
 from enum import Enum, auto
 from pathlib import Path
-from typing import Annotated, Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar, get_origin
 
-from pydantic import Field, field_validator
+from pydantic import BeforeValidator, Field, TypeAdapter
 from pydantic_settings import BaseSettings, EnvSettingsSource, NoDecode, PydanticBaseSettingsSource, SettingsConfigDict
 
 from crawlme.digest.fetcher.base import DEFAULT_UA
@@ -26,6 +26,14 @@ EnvOnly = Annotated[T, Scope.ENV]
 TaskOption = Annotated[T, Scope.PRESET, Scope.CHECKPOINT]
 RuntimeOption = Annotated[T, Scope.ENV, Scope.CHECKPOINT]
 SharedOption = Annotated[T, Scope.ENV, Scope.PRESET, Scope.CHECKPOINT]
+
+
+def _session_paths(value: Any) -> Any:
+    if isinstance(value, str):
+        if value.lstrip().startswith("["):
+            return json.loads(value)
+        return [value] if value else []
+    return value
 
 
 class Settings(BaseSettings):
@@ -99,7 +107,7 @@ class Settings(BaseSettings):
     # "http" dispatches per platform; "browser" renders every candidate.
     fetcher: SharedOption[Literal["http", "browser"]] = "http"
     # Playwright storage-state paths; empty uses an anonymous context.
-    browser_storage_state: SharedOption[Annotated[list[str], NoDecode]] = []
+    browser_storage_state: SharedOption[Annotated[list[str], NoDecode, BeforeValidator(_session_paths)]] = []
 
     # Per-page byte cap for sub-responses held in memory before storage.
     browser_max_payload_bytes: RuntimeOption[int] = 8 * 1024 * 1024
@@ -123,14 +131,17 @@ class Settings(BaseSettings):
     log_level: SharedOption[str] = "INFO"
     log_format: RuntimeOption[str] = "console"  # console | json
 
-    @field_validator("browser_storage_state", mode="before")
     @classmethod
-    def _session_paths(cls, value: Any) -> Any:
-        if isinstance(value, str):
-            if value.lstrip().startswith("["):
-                return json.loads(value)
-            return [value] if value else []
-        return value
+    def parse_value(cls, name: str, value: str) -> Any:
+        """Check one field without loading unrelated settings."""
+        field = cls.model_fields[name]
+        adapter = TypeAdapter(field.rebuild_annotation())
+        try:
+            if get_origin(field.annotation) is list and NoDecode not in field.metadata:
+                return adapter.validate_json(value)
+            return adapter.validate_python(value)
+        except ValueError:
+            raise ValueError(f"Invalid value for {name.upper()}.") from None
 
     def preset_dump(self) -> dict[str, Any]:
         return self.model_dump(mode="json", include=set(PRESET_FIELDS))

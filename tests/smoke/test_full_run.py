@@ -330,6 +330,38 @@ def test_drawer_history(dashboard_page, width):
 
 
 @pytest.mark.browser
+def test_form_rules(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def preferences(route):
+        data = route.fetch().json()
+        data["data"]["fetch_concurrency"].update(minimum=2, maximum=20)
+        route.fulfill(json=data)
+
+    page.route("**/api/settings/advanced", preferences)
+    page.goto(page.url.split("#")[0] + "#/settings/advanced")
+    form = page.locator("#advanced-settings")
+    downloads = form.locator('[name="fetch_concurrency"]')
+    expect(downloads).to_have_attribute("min", "2")
+    expect(downloads).to_have_attribute("max", "20")
+    expect(downloads).to_have_attribute("step", "1")
+    downloads.fill("21")
+    assert not downloads.evaluate("input => input.checkValidity()")
+    timeout = form.locator('[name="fetch_timeout_read"]')
+    expect(timeout).to_have_attribute("step", "any")
+    assert timeout.get_attribute("min") is None
+    timeout.fill("0.5")
+    assert timeout.evaluate("input => input.checkValidity()")
+
+    page.goto(page.url.split("#")[0] + "#/new")
+    budget = page.locator('#new-crawl [name="page-budget"]')
+    expect(budget).to_have_attribute("min", "0")
+    expect(budget).to_have_attribute("step", "1")
+
+
+@pytest.mark.browser
 def test_crawl_preset(dashboard_page):
     from playwright.sync_api import expect
 

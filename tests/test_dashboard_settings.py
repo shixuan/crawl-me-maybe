@@ -8,8 +8,9 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
-from crawlme.config import llm, prefs
+from crawlme.config import Settings, llm
 from crawlme.ui import install
+from crawlme.ui.dashboard import prefs
 
 
 @pytest.fixture
@@ -45,6 +46,30 @@ def test_invalid_base(config, value):
         llm.save(config, {"model": "openai/new", "base": value, "key": ""})
 
 
+def test_prefs_limits(config):
+    fields = prefs.fields(config)
+    assert fields["fetch_concurrency"]["type"] == "integer"
+    assert fields["fetch_timeout_read"]["type"] == "number"
+    assert fields["log_format"]["choices"] == ["console", "json"]
+    assert fields["expand_seeds_count"]["minimum"] == 0
+    assert fields["expand_search_count"]["minimum"] == 1
+    prefs.save(config, {"feed_scrolls": "0", "fetch_max_retries": "0"})
+    with pytest.raises(ValueError, match="EXPAND_SEARCH_COUNT"):
+        prefs.save(config, {"expand_search_count": "0"})
+
+
+def test_prefs_no_minimum(config, monkeypatch):
+    fields = prefs.fields(config)
+    changes = {"llm_max_output_tokens": "0", "fetch_timeout_read": "0", "fetch_max_retries": "-1"}
+    for name in changes:
+        monkeypatch.delenv(name.upper(), raising=False)
+        assert fields[name]["minimum"] is None
+    prefs.save(config, changes)
+    settings = Settings(_env_file=config)
+    assert settings.llm_max_output_tokens == settings.fetch_timeout_read == 0
+    assert settings.fetch_max_retries == -1
+
+
 def test_prefs_update(config):
     prefs.save(config, {"expand_seeds_count": "0", "fetch_timeout_read": "2.5"})
     values = dotenv_values(config)
@@ -54,7 +79,16 @@ def test_prefs_update(config):
     assert "sample" not in str(prefs.fields(config))
 
 
-@pytest.mark.parametrize("changes", [{"llm_api_key": "x"}, {"fetch_concurrency": "0"}, {"fetch_timeout_read": "nan"}])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"llm_api_key": "x"},
+        {"result_dir": "private"},
+        {"log_level": "bad"},
+        {"fetch_concurrency": "0"},
+        {"fetch_timeout_read": "invalid"},
+    ],
+)
 def test_invalid_settings(config, changes):
     before = config.read_bytes()
     with pytest.raises(ValueError):

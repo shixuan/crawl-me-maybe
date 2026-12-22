@@ -226,7 +226,14 @@
     <details>
       <summary>budgets and limits</summary>
       <label class="check"><input name="draining" type="checkbox"> drain the frontier without a page limit</label>
-      <div class="settings-grid" id="crawl-limits"></div>
+      <div class="settings-grid">
+        <label>pages<input name="page-budget" type="number"></label>
+        <label>tokens<input name="token-budget" type="number"></label>
+        <label>seconds<input name="time-budget" type="number"></label>
+        <label>relevant pages<input name="max-relevant" type="number"></label>
+        <label>link depth<input name="depth-limit" type="number"></label>
+        <label>pages per domain<input name="domain-budget" type="number"></label>
+      </div>
       <p class="hint">Blank limits use the values shown. Set pages per domain to 0 for no per-domain limit.</p>
     </details>
     <details>
@@ -238,7 +245,7 @@
         <label>analysis<select name="analysis"></select></label>
         <label>dedup<select name="dedup"></select></label>
         <label>log level<select name="log-level"></select></label>
-        <label>characters per page<input name="analyzer-max-chars" type="number" min="1"></label>
+        <label>characters per page<input name="analyzer-max-chars" type="number"></label>
       </div>
       <label class="check"><input name="recall" type="checkbox"> keep rejected candidates at the back of the queue</label>
       <label class="check"><input name="ignore-robots" type="checkbox"> ignore robots.txt</label>

@@ -118,7 +118,10 @@ def test_limit_defaults(monkeypatch):
     monkeypatch.setenv("ANALYZER_MAX_CHARS", "700")
     data = options()
     assert data["limits"]["domain-budget"]["default"] == DEFAULTS.domain_budget
-    assert data["analyzer_chars"] == 700
+    assert data["limits"]["analyzer-max-chars"]["default"] == 700
+    assert data["limits"]["domain-budget"]["minimum"] == 0
+    assert data["limits"]["domain-budget"]["type"] == "integer"
+    assert data["limits"]["analyzer-max-chars"]["minimum"] is None
 
 
 def test_disabled_switches(monkeypatch, tmp_path):

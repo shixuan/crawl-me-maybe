@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from pathlib import Path
 from threading import Lock
 
@@ -18,12 +18,23 @@ def read(path: Path) -> dict[str, str]:
     return {key.lower(): value or "" for key, value in dotenv_values(path, interpolate=False).items()}
 
 
-def validate(data: Mapping[str, object], allowed: set[str]) -> None:
+def validate(data: Mapping[str, object], allowed: Set[str]) -> None:
     if not data or not data.keys() <= allowed:
         raise ValueError("Unknown or missing settings.")
     for value in data.values():
         if not isinstance(value, str) or any(char in value for char in ("\r", "\n", "\0", "${")):
             raise ValueError("Enter a single, literal value for each field.")
+
+
+def update(path: Path, changes: dict[str, str]) -> None:
+    """Validate the whole edit before writing. Connection changes go through llm.save."""
+    from .settings import ENV_FIELDS, Settings
+
+    validate(changes, ENV_FIELDS - {"llm_api_key", "llm_model", "llm_base_url"})
+    for name, value in changes.items():
+        Settings.parse_value(name, value)
+    with lock:
+        write(path, {name.upper(): value for name, value in changes.items()})
 
 
 def write(path: Path, settings: dict[str, str], *, skip_empty_new: bool = False) -> None:
