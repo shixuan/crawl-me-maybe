@@ -173,3 +173,17 @@ def test_resolved_options(monkeypatch):
     assert saved["domain_budget"] == 0
     assert saved["browser_storage_state"] == cfg.browser_storage_state
     assert "preset_fields" not in cfg.checkpoint_dump()
+
+
+def test_failed_overwrite(monkeypatch):
+    path = preset.save("daily", Settings(prompt="original"))
+    original = path.read_bytes()
+
+    def fail(source, target):
+        raise OSError("write failed")
+
+    monkeypatch.setattr(type(path), "replace", fail)
+    with pytest.raises(ValueError, match="write failed"):
+        preset.save("daily", Settings(prompt="edited"), overwrite=True)
+    assert path.read_bytes() == original
+    assert list(path.parent.iterdir()) == [path]

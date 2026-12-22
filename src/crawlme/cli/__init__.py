@@ -34,7 +34,9 @@ def main() -> None:
         "--print-start", action="store_true", help="Print the task ID and run directory as a JSON event before startup"
     )
     run_p.add_argument("--preset", metavar="NAME", help="Start from a saved preset and override it with run options")
-    run_p.add_argument(
+    saving = run_p.add_mutually_exclusive_group()
+    saving.add_argument("--update-preset", action="store_true", help="Overwrite the preset selected with --preset")
+    saving.add_argument(
         "--save-preset", metavar="NAME", help="Save resolved task options as a new preset before crawling"
     )
     run_p.add_argument(
@@ -217,6 +219,8 @@ def main() -> None:
     session.add_arguments(sub)
 
     args = parser.parse_args()
+    if args.command == "run" and args.update_preset and not args.preset:
+        run_p.error("--update-preset requires --preset NAME")
     if args.command == "run" and args.prompt is None and args.preset is None:
         run_p.error("provide a prompt or --preset NAME")
     if args.command is None:

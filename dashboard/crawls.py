@@ -33,6 +33,7 @@ _CHOICES = {
 _FIELDS = {
     "preset",
     "save-preset",
+    "update-preset",
     "draining",
     "seed-file",
     "prompt",
@@ -247,7 +248,12 @@ def arguments(data: dict, results: Path, seed_path: Path | None = None) -> list[
     args = ["run", "--print-start", f"--result-dir={results.absolute()}"]
     if name := data.get("preset"):
         args.append(f"--preset={name}")
-    if save := data.get("save-preset", "").strip():
+    save = data.get("save-preset", "").strip()
+    if "update-preset" in data:
+        if data["update-preset"] != "on" or not name or save:
+            raise ValueError("Select a preset to update and leave the new name blank.")
+        args.append("--update-preset")
+    elif save:
         args.append(f"--save-preset={save}")
     args.extend(_seed_args(data, seed_path))
     if data.get("preset") and data.get("session") == []:

@@ -11,13 +11,28 @@
 .seed-input { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 #seed-name { overflow-wrap: anywhere; }
 
-.preset-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 16px; }
-.preset-row label { flex: 1 1 220px; }
-.preset-row button { align-self: end; padding-block: 12px; }
+#saved-presets li, #preset-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#saved-presets { max-height: 32vh; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+#saved-presets li { padding: 12px 0; overflow-wrap: anywhere; }
+#saved-presets li + li { border-top: 1px solid var(--line); }
+#saved-presets button:first-child { text-align: left; overflow-wrap: anywhere; }
+#saved-presets button:last-child { flex: none; }
+#find-preset { margin: 12px 0; }
+#preset-pages button:disabled { opacity: .5; cursor: default; text-decoration: none; }
+#preset-pages .hint { margin: 0 auto; }
+#preset-manager legend { padding: 0; }
+#preset-manager footer { justify-content: space-between; }
 #preset-status { font-size: 14px; overflow-wrap: anywhere; }
 #preset-status:empty { display: none; }
 #preset-status.error { color: #ad3344; }
-#preset-sessions + span { overflow-wrap: anywhere; }
+#preset-saving { border-top: 1px solid var(--line); margin-top: 16px; }
+#preset-saving + input { margin: 10px 0 0 28px; width: calc(100% - 28px); }
+#update-name, #preset-sessions + span { overflow-wrap: anywhere; }
 
 #job-stats:not([hidden]) {
   display: grid;

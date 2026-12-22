@@ -1024,6 +1024,25 @@ def test_save_run_preset(tmp_path, monkeypatch):
     create.assert_not_called()
 
 
+def test_update_preset(tmp_path, monkeypatch):
+    from crawlme.config import Settings, preset
+
+    monkeypatch.chdir(tmp_path)
+    preset.save("daily", Settings(prompt="news", seeds=["https://example.org"], max_pages=5))
+    argv = ["crawl", "run", "--preset", "daily", "--page-budget", "8"]
+    for flags, expected in [([], 5), (["--update-preset"], 8)]:
+        with patch("sys.argv", argv + flags), patch("crawlme.cli.run.create_crawl", side_effect=_capturing_factory({})):
+            main()
+        assert preset.load("daily")["max_pages"] == expected
+
+
+@pytest.mark.parametrize("flags", [[], ["--preset", "daily", "--save-preset", "new"]])
+def test_invalid_update(flags):
+    with patch("sys.argv", ["crawl", "run", "news", "--update-preset", *flags]), pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+
+
 @pytest.mark.parametrize("use_seeds", [False, True])
 def test_default_sessions(tmp_path, monkeypatch, _installed, use_seeds):
     from crawlme.platforms import session_path

@@ -37,6 +37,7 @@ export function bindSelect(control, suggestions) {
   const trigger = editable ? control : document.createElement("button");
   if (!editable) {
     trigger.type = "button";
+    trigger.id = id + "-trigger";
     control.classList.add("select-source");
   } else {
     trigger.setAttribute("aria-autocomplete", "list");

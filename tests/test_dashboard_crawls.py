@@ -167,6 +167,16 @@ def test_preset_overrides(tmp_path):
     assert {"--session=", "--since=", "--allowed-domains="} <= set(args)
 
 
+def test_update_preset(tmp_path):
+    data = {"prompt": "news", "seeds": "https://example.org", "update-preset": "on"}
+    with pytest.raises(ValueError):
+        arguments(data, tmp_path)
+    data["preset"] = "daily"
+    assert "--update-preset" in arguments(data, tmp_path)
+    with pytest.raises(ValueError):
+        arguments({**data, "save-preset": "copy"}, tmp_path)
+
+
 def test_preset_seed_domains(tmp_path):
     content = {"seeds": ["https://example.org"], "allowed_domains": ["example.org"]}
     data = {"preset": "daily", "prompt": "news", "seed-file": content, "allowed-domains": ""}

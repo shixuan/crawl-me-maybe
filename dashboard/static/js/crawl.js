@@ -1,12 +1,12 @@
 import { crawlOptions, fetchRuns, managePreset, startCrawl } from "./api.js";
+import { openDialog } from "./dialog.js";
 import { bindForm, checkboxes } from "./form.js";
 import { bindSelect } from "./select.js";
 
-function bindSeeds(form, items) {
+function bindSeeds(form, items, file) {
   const { seeds } = form.elements;
   const expand = form.elements["expand-seeds"];
   const platforms = form.querySelector("#search-platforms");
-  const file = form.querySelector("#seed-file");
   const choose = form.querySelector("#choose-seeds");
   const name = form.querySelector("#seed-name");
   checkboxes(platforms.querySelector(".check-row"), "platform", items);
@@ -27,72 +27,75 @@ function bindSeeds(form, items) {
     update();
   };
   file.onchange = seeds.oninput = expand.onchange = update;
-  update();
+  return update;
 }
 
-function buildOptions(form, options) {
+function buildOptions(form, defaults) {
+  const selects = new Map();
   const limits = form.querySelector("#crawl-limits");
-  for (const [name, field] of Object.entries(options.limits)) {
+  for (const [name, field] of Object.entries(defaults.limits)) {
     const label = document.createElement("label");
     const input = document.createElement("input");
     input.type = "number";
     input.min = "0";
     input.name = name;
-    input.placeholder = field.default;
     label.append(field.label, input);
     limits.append(label);
   }
-  form.elements["analyzer-max-chars"].placeholder = options.analyzer_chars;
-  for (const [name, values] of Object.entries(options.choices)) {
+  for (const [name, values] of Object.entries(defaults.choices)) {
     const select = form.elements[name];
     select.add(new Option("Default", ""));
     for (const value of values) select.add(new Option(value, value));
-    bindSelect(select);
+    selects.set(select, bindSelect(select));
   }
-  for (const [name, checked] of Object.entries(options.switches)) {
-    form.elements[name].checked = checked;
-  }
-  bindSeeds(form, options.platforms);
-  const { draining } = form.elements;
-  draining.onchange = () => {
-    form.elements["page-budget"].disabled = draining.checked;
-  };
-  draining.onchange();
+  return selects;
 }
 
-function bindPresets(form, defaults, request) {
-  const { preset, draining } = form.elements;
-  const remove = form.querySelector("#delete-preset");
-  const fromRun = form.querySelector("#from-run");
-  const task = form.querySelector("#preset-task");
-  const name = form.querySelector("#task-preset-name");
+function bindCrawlForm(form, defaults) {
+  const selects = buildOptions(form, defaults);
+  const seedFile = form.querySelector("#seed-file");
+  const updateSeeds = bindSeeds(form, defaults.platforms, seedFile);
+  const { draining } = form.elements;
   const sessions = form.querySelector("#preset-sessions");
-  const status = form.querySelector("#preset-status");
-  const fields = form.querySelector("fieldset");
-  const submit = form.querySelector('[type="submit"]');
-  const sync = bindSelect(preset);
-  bindSelect(task);
-  let current = "";
+  const sessionList = form.querySelector("#crawl-sessions");
 
-  function list(names) {
-    preset.replaceChildren(new Option("No preset", ""), ...names.map(value => new Option(value, value)));
-    if (current && !names.includes(current)) preset.add(new Option(current + " (missing)", current));
-    preset.value = current;
-    sync();
+  const saving = form.querySelector("#preset-saving");
+  const save = form.elements["save-preset"];
+
+  function syncSaving() {
+    save.hidden = save.disabled = form.elements.saving.value !== "new";
   }
 
-  sessions.onchange = () => {
-    form.querySelector("#crawl-sessions").hidden = sessions.checked;
-  };
+  function clearSaving() {
+    save.value = "";
+    form.elements.saving.value = "none";
+    syncSaving();
+  }
 
-  function fill(selected, values) {
-    current = selected;
-    preset.value = current;
-    sync();
-    remove.hidden = !selected;
-    form.querySelector("#seed-file").value = "";
+  saving.onchange = syncSaving;
+
+  function listSessions(items) {
+    const saved = Object.entries(items)
+      .filter(([, session]) => session.exists)
+      .map(([name, session]) => [name, session.label]);
+    checkboxes(sessionList, "session", Object.fromEntries(saved));
+  }
+
+  function updateSessions() {
+    sessionList.hidden = sessions.checked;
+  }
+
+  function updateBudget() {
+    form.elements["page-budget"].disabled = draining.checked;
+  }
+
+  sessions.onchange = updateSessions;
+  draining.onchange = updateBudget;
+
+  function fill(values, presetName = "") {
+    seedFile.value = "";
     for (const input of form.querySelectorAll("[name]")) {
-      if (input.name === "preset") continue;
+      if (input.name === "preset" || input.type === "radio") continue;
       const value = values[input.name];
       if (input.type === "checkbox") {
         input.checked = Array.isArray(value) ? value.includes(input.value) : !!value;
@@ -101,26 +104,157 @@ function bindPresets(form, defaults, request) {
         if (input.type === "number") {
           input.placeholder = value ?? defaults.limits[input.name]?.default ?? defaults.analyzer_chars;
         }
-        if (input.tagName === "SELECT") {
-          input.options[0].text = selected ? "Use preset" : "Default";
-          input.dispatchEvent(new Event("change"));
+        if (selects.has(input)) {
+          input.options[0].text = presetName ? "use preset" : "default";
+          selects.get(input)();
         }
       }
     }
+    saving.querySelector('[value="update"]').closest("label").hidden = !presetName;
+    form.querySelector("#update-name").textContent = presetName;
+    clearSaving();
     const paths = values.session ?? [];
     sessions.checked = paths.length > 0;
     sessions.closest("label").hidden = !sessions.checked;
-    sessions.nextElementSibling.textContent = "Use preset sessions · " + paths.join(", ");
-    sessions.onchange();
+    sessions.nextElementSibling.textContent = "use preset sessions · " + paths.join(", ");
     draining.checked = values["page-budget"] === 0;
-    draining.onchange();
-    form.elements["expand-seeds"].onchange();
+    updateSessions();
+    updateBudget();
+    updateSeeds();
+  }
+
+  function reset() {
+    fill(defaults.switches);
+  }
+
+  async function read(data = new FormData(form)) {
+    const options = Object.fromEntries(data);
+    if (options.saving === "update") options["update-preset"] = "on";
+    delete options.saving;
+    for (const name of Object.keys(defaults.switches)) {
+      options[name] = data.has(name) ? "on" : "off";
+    }
+    for (const name of ["session", "platform"]) options[name] = data.getAll(name);
+    if (sessions.checked) delete options.session;
+    const file = seedFile.files[0];
+    if (file) {
+      if (file.size > 1024 * 1024) throw new Error("Choose a JSON file up to 1 MB.");
+      try {
+        options["seed-file"] = JSON.parse(await file.text());
+      } catch {
+        throw new Error("Could not read the seed file. Choose a valid JSON file.");
+      }
+    } else if (options.preset && options.seeds.includes(",")) {
+      // A URL loaded from a JSON seed file can itself contain commas.
+      options["seed-file"] = options.seeds.split("\n").map(url => url.trim()).filter(Boolean);
+      delete options.seeds;
+    }
+    return options;
+  }
+
+  listSessions(defaults.sessions);
+  reset();
+  return { fill, reset, read, listSessions, clearSaving };
+}
+
+const PRESET_PAGE_SIZE = 20;
+const MORE_PRESETS = ":more"; // Colons cannot occur in preset names.
+
+function bindPresetList(manager, load, remove) {
+  const list = manager.querySelector("#saved-presets");
+  const search = manager.querySelector("#find-preset");
+  const pages = manager.querySelector("#preset-pages");
+  const [prev, next] = pages.querySelectorAll("button");
+  let names = [];
+  let matches = [];
+  let start = 0;
+
+  function button(label, value, action) {
+    const control = document.createElement("button");
+    control.type = "button";
+    control.className = "text-button";
+    control.textContent = label === "load" ? value : label;
+    control.setAttribute("aria-label", label + " " + value);
+    control.onclick = () => action(value);
+    return control;
+  }
+
+  function render() {
+    const page = matches.slice(start, start + PRESET_PAGE_SIZE);
+    list.replaceChildren(...page.map(value => {
+      const row = document.createElement("li");
+      row.append(button("load", value, load), button("delete", value, remove));
+      return row;
+    }));
+    list.scrollTop = 0;
+    manager.querySelector("#preset-empty").textContent = page.length ? "" :
+      names.length ? "No matching presets." : "No saved presets yet.";
+    pages.hidden = matches.length <= PRESET_PAGE_SIZE;
+    prev.disabled = start === 0;
+    next.disabled = start + page.length >= matches.length;
+    pages.querySelector("span").textContent = (start + 1) + "–" + (start + page.length) + " of " + matches.length;
+  }
+
+  function filter() {
+    const query = search.value.trim().toLowerCase();
+    matches = query ? names.filter(name => name.toLowerCase().includes(query)) : names;
+    if (start >= matches.length) start = Math.max(0, start - PRESET_PAGE_SIZE);
+    render();
+  }
+
+  prev.onclick = () => { start -= PRESET_PAGE_SIZE; render(); };
+  next.onclick = () => { start += PRESET_PAGE_SIZE; render(); };
+  search.oninput = () => { start = 0; filter(); };
+  return (items, reset) => {
+    names = items;
+    search.hidden = names.length <= PRESET_PAGE_SIZE;
+    if (reset || search.hidden) {
+      search.value = "";
+      start = 0;
+    }
+    filter();
+  };
+}
+
+function bindPresets(form, crawl, names, request) {
+  const { preset } = form.elements;
+  const dialog = document.querySelector("#preset-dialog");
+  const manager = dialog.querySelector("#preset-manager");
+  const showList = bindPresetList(manager, loadPreset, deletePreset);
+  const task = manager.querySelector("#preset-task");
+  const name = manager.querySelector("#task-preset-name");
+  const save = manager.querySelector("#save-task-preset");
+  const fields = form.querySelector("fieldset");
+  const submit = form.querySelector('[type="submit"]');
+  const sync = bindSelect(preset);
+  bindSelect(task);
+  let current = "";
+
+  function list(items) {
+    names = items;
+    const choices = names.slice(0, PRESET_PAGE_SIZE);
+    if (current && !choices.includes(current)) choices.unshift(current);
+    preset.replaceChildren(new Option("no preset", ""), ...choices.map(value => new Option(value, value)));
+    if (current && !names.includes(current)) preset.options[1].text = current + " (missing)";
+    if (names.length > PRESET_PAGE_SIZE) preset.add(new Option("find more presets…", MORE_PRESETS));
+    preset.value = current;
+    sync();
+    if (dialog.open) showList(names, false);
+  }
+
+  function select(name, values) {
+    if (name) crawl.fill(values, name);
+    else crawl.reset();
+    current = name;
+    list(names);
   }
 
   async function run(action) {
+    const status = dialog.open ? manager.querySelector('[role="status"]') : form.querySelector("#preset-status");
     fields.disabled = submit.disabled = true;
+    manager.inert = true;
     status.classList.remove("error");
-    status.textContent = "Loading…";
+    status.textContent = "loading…";
     try {
       await action();
       status.textContent = "";
@@ -130,94 +264,85 @@ function bindPresets(form, defaults, request) {
       status.classList.add("error");
       status.textContent = error.message;
     } finally {
+      manager.inert = false;
       fields.disabled = submit.disabled = false;
     }
   }
 
-  preset.onchange = () => run(async () => {
-    const selected = preset.value;
-    fill(selected, selected ? await request("load", selected) : defaults.switches);
-  });
-  remove.onclick = () => {
-    if (!confirm('Delete preset "' + current + '"? Existing runs will be kept.')) return;
-    run(async () => {
-      const result = await request("delete", current);
-      fill("", defaults.switches);
-      list(result.presets);
+  function loadPreset(value) {
+    return run(async () => {
+      select(value, value ? await request("load", value) : null);
+      if (dialog.open) dialog.close();
     });
+  }
+
+  preset.onchange = () => {
+    if (preset.value !== MORE_PRESETS) return loadPreset(preset.value);
+    preset.value = current;
+    sync();
+    openManager();
   };
-  fromRun.ontoggle = async () => {
-    if (!fromRun.open) return;
-    task.replaceChildren(new Option("Loading…", ""));
+
+  function deletePreset(value) {
+    if (!confirm('Delete preset "' + value + '"? Existing runs will be kept.')) return;
+    run(async () => {
+      const result = await request("delete", value);
+      names = result.presets;
+      if (current === value) select("");
+      else list(names);
+    });
+  }
+
+  async function openManager() {
+    showList(names, true);
+    manager.querySelector('[role="status"]').textContent = "";
+    name.value = "";
+    save.disabled = true;
+    task.replaceChildren(new Option("loading…", ""));
+    openDialog(dialog);
     try {
       const runs = await fetchRuns();
-      task.replaceChildren(new Option(runs.length ? "Choose a run" : "No runs yet", ""),
+      task.replaceChildren(new Option(runs.length ? "choose a run" : "no runs yet", ""),
         ...runs.map(run => new Option(run.run + " · " + run.prompt.slice(0, 80), run.task_id)));
     } catch (error) {
       task.replaceChildren(new Option(error.message, ""));
     }
+  }
+  form.querySelector("#manage-presets").onclick = openManager;
+  task.onchange = () => { save.disabled = !task.value; };
+  manager.querySelector("form").onsubmit = event => {
+    event.preventDefault();
+    if (!task.value) return;
+    run(async () => {
+      const selected = name.value.trim();
+      const result = await request("save", selected, task.value);
+      names = result.presets;
+      select(selected, result.form);
+      dialog.close();
+    });
   };
-  const save = form.querySelector("#save-task-preset");
-  name.onkeydown = event => {
-    if (event.key === "Enter" && !event.isComposing) {
-      event.preventDefault();
-      save.click();
-    }
-  };
-  save.onclick = () => run(async () => {
-    const selected = name.value.trim();
-    const result = await request("save", selected, task.value);
-    list(result.presets);
-    fill(selected, result.form);
-    name.value = "";
-    fromRun.open = false;
-  });
-  list(defaults.presets);
+  list(names);
   return list;
 }
 
 export function initCrawl() {
   return bindForm("#new-crawl", async (form, fields, message) => {
-    let token;
-    async function refresh() {
-      const result = await crawlOptions();
-      token = result.token;
-      const saved = Object.entries(result.data.sessions)
-        .filter(([, session]) => session.exists)
-        .map(([name, session]) => [name, session.label]);
-      checkboxes(form.querySelector("#crawl-sessions"), "session", Object.fromEntries(saved));
-      return result.data;
-    }
-    const initial = await refresh();
-    buildOptions(form, initial);
-    const list = bindPresets(form, initial, (...args) => managePreset(token, ...args));
+    let { token, data: initial } = await crawlOptions();
+    const crawl = bindCrawlForm(form, initial);
+    const list = bindPresets(form, crawl, initial.presets, (...args) => managePreset(token, ...args));
     message("");
     form.addEventListener("revisit", () => {
-      refresh().then(data => list(data.presets)).catch(error => message(error.message, true));
+      crawlOptions().then(result => {
+        token = result.token;
+        crawl.listSessions(result.data.sessions);
+        list(result.data.presets);
+      }).catch(error => message(error.message, true));
     });
     return async data => {
-      const options = Object.fromEntries(data);
-      for (const name of Object.keys(initial.switches)) {
-        options[name] = data.has(name) ? "on" : "off";
-      }
-      for (const name of ["session", "platform"]) options[name] = data.getAll(name);
-      if (form.querySelector("#preset-sessions").checked) delete options.session;
-      const file = form.querySelector("#seed-file").files[0];
-      if (file) {
-        if (file.size > 1024 * 1024) throw new Error("Choose a JSON file up to 1 MB.");
-        try {
-          options["seed-file"] = JSON.parse(await file.text());
-        } catch {
-          throw new Error("Could not read the seed file. Choose a valid JSON file.");
-        }
-      } else if (options.preset && options.seeds.includes(",")) {
-        // A URL loaded from a JSON seed file can itself contain commas.
-        options["seed-file"] = options.seeds.split("\n").map(url => url.trim()).filter(Boolean);
-        delete options.seeds;
-      }
-      message("Starting crawl…");
+      const options = await crawl.read(data);
+      message("starting crawl…");
       await startCrawl(token, options);
-      form.elements["save-preset"].value = "";
+      crawl.clearSaving();
       message("");
       location.hash = "#/jobs";
     };

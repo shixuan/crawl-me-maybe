@@ -327,3 +327,136 @@ def test_drawer_history(dashboard_page, width):
     expect(page.locator("#q")).to_be_visible()
     page.go_forward()
     expect(page.locator('[data-page="settings/model"]')).to_be_visible()
+
+
+@pytest.mark.browser
+def test_crawl_preset(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["presets"] = ["demo"]
+        route.fulfill(json=data)
+
+    preset = {
+        "prompt": "Find workshops",
+        "seeds": "https://example.org/a,b",
+        "page-budget": 0,
+        "expand-seeds": True,
+        "session": ["saved.json"],
+        "analysis": "off",
+    }
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/presets", lambda route: route.fulfill(json=preset))
+    page.route("**/api/jobs", lambda route: route.fulfill(status=400, json={"error": "Test stopped"}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    picker = form.locator("#preset-dropdown")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="demo").click()
+    expect(form.locator('[name="prompt"]')).to_have_value(preset["prompt"])
+    expect(form.locator('[name="page-budget"]')).to_be_disabled()
+    skip = form.get_by_role("radio", name="Run without saving")
+    update = form.locator('[name="saving"][value="update"]')
+    create = form.get_by_role("radio", name="save as a new preset")
+    save = form.locator('[name="save-preset"]')
+    expect(skip).to_be_checked()
+    expect(save).to_be_hidden()
+    expect(form.locator("#update-name")).to_have_text("demo")
+    create.check()
+    save.fill("copy")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["save-preset"] == "copy" and "update-preset" not in payload
+    assert "saving" not in payload
+    update.check()
+    expect(save).to_be_hidden()
+    expect(create).not_to_be_checked()
+    expect(form.locator("#preset-sessions")).to_be_checked()
+    expect(form.locator("#search-platforms")).to_be_hidden()
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["update-preset"] == "on" and "save-preset" not in payload
+    assert payload["seed-file"] == [preset["seeds"]]
+    assert payload["draining"] == "on" and payload["analysis"] == "off"
+    assert "session" not in payload and "page-budget" not in payload
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="no preset").click()
+    expect(form.locator('[name="prompt"]')).to_have_value("")
+    expect(form.locator('[name="page-budget"]')).to_be_enabled()
+    expect(update).to_be_hidden()
+    expect(skip).to_be_checked()
+    expect(save).to_be_hidden()
+    expect(form.locator("#preset-sessions")).to_be_hidden()
+    form.locator('[name="expand-seeds"]').check()
+    expect(form.locator("#search-platforms")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_manage_presets(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.set_viewport_size({"width": 390, "height": 844})
+
+    def presets(route):
+        data = route.request.post_data_json
+        if data["action"] == "save":
+            assert data["task"] and data["name"] == "daily"
+            route.fulfill(json={"presets": ["daily"], "form": {"prompt": "Saved goal"}})
+        else:
+            assert data["action"] == "delete" and data["name"] == "daily"
+            route.fulfill(json={"presets": []})
+
+    page.route("**/api/presets", presets)
+    page.goto(page.url.split("#")[0] + "#/new")
+    manage = page.locator("#manage-presets")
+    manage.click()
+    dialog = page.locator("#preset-dialog")
+    picker = dialog.locator("#preset-task-dropdown")
+    expect(picker.get_by_role("combobox")).to_have_text("choose a run")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option").nth(1).click()
+    dialog.get_by_label("preset name").fill("daily")
+    dialog.get_by_role("button", name="save and load").click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#preset-dropdown button")).to_have_text("daily")
+    expect(page.locator('#new-crawl [name="prompt"]')).to_have_value("Saved goal")
+    manage.click()
+    page.once("dialog", lambda confirmation: confirmation.accept())
+    dialog.get_by_role("button", name="delete daily").click()
+    expect(dialog.locator("#saved-presets li")).to_have_count(0)
+    dialog.get_by_role("button", name="close").click()
+    expect(page.locator("#preset-dropdown button")).to_have_text("no preset")
+
+
+@pytest.mark.browser
+def test_preset_pages(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["presets"] = [f"item{i:03}" for i in range(41)]
+        route.fulfill(json=data)
+
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/presets", lambda route: route.fulfill(json={"prompt": route.request.post_data_json["name"]}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    picker = page.locator("#preset-dropdown")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="find more presets…").click()
+    rows = page.locator("#saved-presets li")
+    expect(rows).to_have_count(20)
+    page.locator("#preset-pages").get_by_text("next").click()
+    expect(rows.first).to_contain_text("item020")
+    page.locator("#find-preset").fill("ITEM040")
+    expect(rows).to_have_count(1)
+    rows.get_by_role("button", name="load item040").click()
+    expect(picker.get_by_role("combobox")).to_have_text("item040")
+    expect(page.locator('#new-crawl [name="prompt"]')).to_have_value("item040")

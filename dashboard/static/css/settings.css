@@ -7,6 +7,14 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   column-gap: 20px;
 }
+.settings .field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 14px 0 6px;
+}
+.settings .field-heading label { margin: 0; }
 .settings label {
   display: grid;
   gap: 6px;
@@ -16,8 +24,8 @@
 }
 .settings .check { display: flex; gap: 10px; align-items: center; }
 .settings .check[hidden] { display: none; }
-.settings input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent); }
-.settings input:not([type="checkbox"]), .settings textarea, .settings .select {
+.settings input:is([type="checkbox"], [type="radio"]) { width: 18px; height: 18px; accent-color: var(--accent); }
+.settings input:not([type="checkbox"], [type="radio"]), .settings textarea, .settings .select {
   box-shadow: none;
   width: 100%;
   min-width: 0;
@@ -29,7 +37,7 @@
   color: var(--ink);
   background-color: var(--page);
 }
-.settings input:not([type="checkbox"], .select), .settings .no-options, .settings textarea { padding-right: 12px; }
+.settings input:not([type="checkbox"], [type="radio"], .select), .settings .no-options, .settings textarea { padding-right: 12px; }
 .settings :is(input, textarea, .select):focus-visible { outline: 2px solid var(--accent); }
 .settings .hint, .settings small { color: var(--muted); font-size: 13px; }
 .settings small { display: block; margin-top: 4px; }

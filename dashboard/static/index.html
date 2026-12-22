@@ -194,19 +194,12 @@
 <form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
   <h2>new crawl</h2>
   <fieldset disabled>
-    <div class="preset-row">
-      <label>Preset<select name="preset"></select></label>
-      <button type="button" class="text-button" id="delete-preset" hidden>Delete preset</button>
+    <h3>setup</h3>
+    <div class="field-heading">
+      <label for="preset-trigger">preset</label>
+      <button type="button" class="text-button" id="manage-presets" aria-haspopup="dialog">manage</button>
     </div>
-    <details id="from-run">
-      <summary>Save a preset from a previous run</summary>
-      <label>Run<select id="preset-task"></select></label>
-      <div class="preset-row">
-        <label>Preset name<input id="task-preset-name" placeholder="weekend"></label>
-        <button type="button" class="text-button" id="save-task-preset">Save and load</button>
-      </div>
-      <p class="hint">Loads the saved settings into this form without starting a crawl.</p>
-    </details>
+    <select name="preset" aria-label="preset"></select>
     <p id="preset-status" aria-live="polite"></p>
     <label>Goal
       <textarea name="prompt" required rows="3" placeholder="What would you like to find?"></textarea>
@@ -248,8 +241,17 @@
       <label class="check"><input name="recall" type="checkbox"> Keep rejected candidates at the back of the queue</label>
       <label class="check"><input name="ignore-robots" type="checkbox"> Ignore robots.txt</label>
     </details>
-    <label>Save as a new preset <input name="save-preset" placeholder="Optional name"></label>
-    <p class="hint">Saved when the crawl starts. Existing presets stay unchanged.</p>
+    <div id="preset-saving" role="radiogroup" aria-labelledby="saving-title">
+      <h3 id="saving-title">save your configs?</h3>
+      <label class="check"><input type="radio" name="saving" value="none" checked> run without saving</label>
+      <label class="check" hidden>
+        <input type="radio" name="saving" value="update">
+        <span>update current preset (<span id="update-name"></span>)</span>
+      </label>
+      <label class="check"><input type="radio" name="saving" value="new"> save as a new preset</label>
+    </div>
+    <input name="save-preset" aria-label="new preset name" placeholder="enter preset name" required
+           pattern=".*\S.*" hidden disabled>
   </fieldset>
   <footer>
     <span role="status">Loading…</span>
@@ -369,6 +371,38 @@
   </footer>
 </form>
 </main>
+
+<dialog class="run-action" id="preset-dialog" aria-labelledby="preset-title">
+  <header>
+    <h2 id="preset-title" class="card-title">manage presets</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div class="settings" id="preset-manager">
+    <form method="post">
+      <fieldset>
+        <legend>save from a previous run</legend>
+        <label>run<select id="preset-task"></select></label>
+        <label>preset name<input id="task-preset-name" placeholder="enter preset name" required></label>
+        <footer>
+          <span class="hint">Loads the saved settings without starting a crawl.</span>
+          <button type="submit" class="action" id="save-task-preset">save and load</button>
+        </footer>
+      </fieldset>
+    </form>
+    <p role="status"></p>
+    <fieldset>
+      <legend>saved presets</legend>
+      <input id="find-preset" type="search" aria-label="search presets" placeholder="search presets" hidden>
+      <ul id="saved-presets"></ul>
+      <p id="preset-empty" class="hint"></p>
+      <div id="preset-pages" hidden>
+        <button type="button" class="text-button">previous</button>
+        <span class="hint" aria-live="polite"></span>
+        <button type="button" class="text-button">next</button>
+      </div>
+    </fieldset>
+  </div>
+</dialog>
 
 <dialog id="run-dialog" aria-labelledby="run-title"></dialog>
 

@@ -1,7 +1,9 @@
 """Named run configurations stored independently of run databases."""
 
 import json
+import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from pydantic import ValidationError
@@ -27,11 +29,12 @@ def _path(name: str) -> Path:
 def names() -> list[str]:
     if not _ROOT.exists():
         return []
-    return sorted(
-        path.stem
-        for path in _ROOT.iterdir()
-        if path.suffix == ".json" and _valid_name(path.stem) and not path.is_symlink() and path.is_file()
-    )
+    with os.scandir(_ROOT) as entries:
+        return sorted(
+            entry.name[:-5]
+            for entry in entries
+            if entry.name.endswith(".json") and _valid_name(entry.name[:-5]) and entry.is_file(follow_symlinks=False)
+        )
 
 
 def load(name: str) -> dict[str, Any]:
@@ -58,15 +61,24 @@ def load(name: str) -> dict[str, Any]:
     return data
 
 
-def save(name: str, settings: Settings) -> Path:
+def save(name: str, settings: Settings, *, overwrite: bool = False) -> Path:
     path = _path(name)
     if not settings.prompt.strip():
         raise ValueError("Cannot save a preset without a prompt.")
     content = json.dumps(settings.preset_dump(), ensure_ascii=False, indent=2)
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("x", encoding="utf-8") as file:
-            file.write(content + "\n")
+        if overwrite:
+            if not path.is_file():
+                raise ValueError(f"Preset {name!r} not found.")
+            # Keep the original intact until its replacement is fully written.
+            with TemporaryDirectory(dir=path.parent) as folder:
+                pending = Path(folder) / path.name
+                pending.write_text(content + "\n", encoding="utf-8")
+                pending.replace(path)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("x", encoding="utf-8") as file:
+                file.write(content + "\n")
     except FileExistsError as exc:
         raise ValueError(f"Preset {name!r} already exists. Choose another name or delete it first.") from exc
     except OSError as exc:
