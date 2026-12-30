@@ -48,6 +48,9 @@ function bindCrawlForm(form, defaults) {
   const seedFile = form.querySelector("#seed-file");
   const updateSeeds = bindSeeds(form, defaults.platforms, seedFile);
   const { draining } = form.elements;
+  const pages = form.elements["page-budget"];
+  let presetUnlimited = false;
+  let lastPageLimit;
   const sessions = form.querySelector("#preset-sessions");
   const sessionList = form.querySelector("#crawl-sessions");
 
@@ -78,11 +81,20 @@ function bindCrawlForm(form, defaults) {
   }
 
   function updateBudget() {
-    form.elements["page-budget"].disabled = draining.checked;
+    pages.disabled = draining.checked;
+    if (!draining.checked && pages.valueAsNumber === 0) pages.value = lastPageLimit;
   }
 
   sessions.onchange = updateSessions;
   draining.onchange = updateBudget;
+  pages.oninput = () => {
+    if (pages.valueAsNumber === 0) {
+      draining.checked = true;
+      updateBudget();
+    } else if (pages.valueAsNumber > 0 && pages.validity.valid) {
+      lastPageLimit = pages.value;
+    }
+  };
 
   function fill(values, presetName = "") {
     seedFile.value = "";
@@ -106,7 +118,10 @@ function bindCrawlForm(form, defaults) {
     sessions.checked = paths.length > 0;
     sessions.closest("label").hidden = !sessions.checked;
     sessions.nextElementSibling.textContent = "use preset sessions · " + paths.join(", ");
-    draining.checked = values["page-budget"] === 0;
+    presetUnlimited = values["page-budget"] === 0;
+    draining.checked = presetUnlimited;
+    lastPageLimit = values["page-budget"] || defaults.limits["page-budget"].default;
+    pages.placeholder = lastPageLimit;
     updateSessions();
     updateBudget();
     updateSeeds();
@@ -129,6 +144,10 @@ function bindCrawlForm(form, defaults) {
 
   async function read(data = new FormData(form)) {
     const options = Object.fromEntries(data);
+    // Omitting a cleared limit would restore an unlimited preset.
+    if (presetUnlimited && options["page-budget"] === "") {
+      options["page-budget"] = String(defaults.limits["page-budget"].default);
+    }
     if (!options.preset) {
       for (const [name, value] of Object.entries(defaults.choice_defaults)) {
         if (options[name] === value) delete options[name];

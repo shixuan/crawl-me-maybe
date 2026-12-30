@@ -448,6 +448,28 @@ def test_crawl_defaults(dashboard_page):
 
 
 @pytest.mark.browser
+def test_draining_toggle(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    form.locator("summary", has_text="budgets and limits").click()
+    draining = form.locator('[name="draining"]')
+    pages = form.locator('[name="page-budget"]')
+    pages.fill("20")
+    draining.check()
+    expect(pages).to_be_disabled()
+    draining.uncheck()
+    expect(pages).to_have_value("20")
+    pages.fill("0")
+    expect(draining).to_be_checked()
+    expect(pages).to_be_disabled()
+    draining.uncheck()
+    expect(pages).to_have_value("20")
+
+
+@pytest.mark.browser
 def test_crawl_preset(dashboard_page):
     from playwright.sync_api import expect
 
@@ -457,6 +479,7 @@ def test_crawl_preset(dashboard_page):
         data = route.fetch().json()
         data["data"]["presets"] = ["demo"]
         data["data"]["choice_defaults"]["analysis"] = "on"
+        data["data"]["limits"]["page-budget"]["default"] = 37
         route.fulfill(json=data)
 
     preset = {
@@ -504,6 +527,15 @@ def test_crawl_preset(dashboard_page):
     assert payload["seed-file"] == [preset["seeds"]]
     assert payload["draining"] == "on" and payload["analysis"] == "off"
     assert "session" not in payload and "page-budget" not in payload
+    form.locator("summary", has_text="budgets and limits").click()
+    draining = form.locator('[name="draining"]')
+    pages = form.locator('[name="page-budget"]')
+    draining.uncheck()
+    expect(pages).to_have_value("37")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["page-budget"] == "37" and "draining" not in payload
     picker.get_by_role("combobox").click()
     picker.get_by_role("option", name="no preset").click()
     expect(form.locator('[name="prompt"]')).to_have_value("")
