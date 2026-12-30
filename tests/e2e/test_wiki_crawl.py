@@ -24,7 +24,7 @@ def test_wiki_crawl(tmp_path):
         [
             sys.executable,
             "-c",
-            "from crawlme.cli import main; main()",
+            "from crawlme.ui.cli import main; main()",
             "run",
             "compiler design",
             "--seeds",

@@ -8,8 +8,8 @@ from contextlib import closing
 import pytest
 
 from crawlme.checkpoint import VERSION, decode_checkpoint
-from crawlme.cli import main
 from crawlme.config import Settings, preset
+from crawlme.ui.cli import main
 
 
 @pytest.fixture(autouse=True)
@@ -134,6 +134,16 @@ def test_private_settings(key):
         decode_checkpoint(_snapshot({**Settings().checkpoint_dump(), **injected}), "test")
 
 
+def test_checkpoint_zero_limits():
+    saved = Settings(_env_file=None).checkpoint_dump()
+    saved.update(fetch_max_retries=0, feed_scrolls=0)
+    _, restored = decode_checkpoint(_snapshot(saved), "test")
+    assert restored.fetch_max_retries == restored.feed_scrolls == 0
+    for name in ("llm_max_output_tokens", "fetch_timeout_read"):
+        with pytest.raises(ValueError, match=name):
+            decode_checkpoint(_snapshot({**saved, name: 0}), "test")
+
+
 def test_incomplete_checkpoint():
     saved = Settings(prompt="news").checkpoint_dump()
     del saved["seeds"]
@@ -152,10 +162,24 @@ def test_invalid_snapshot(raw):
         decode_checkpoint(raw, "other")
 
 
+def test_preset_env(monkeypatch, capsys):
+    cfg = Settings(prompt="news", seeds=["https://example.org"], max_pages=12, dedup_enabled=False)
+    preset.save("news", cfg)
+    monkeypatch.setenv("FETCH_CONCURRENCY", "0")
+    _preset(monkeypatch, "show", "news")
+    assert json.loads(capsys.readouterr().out) == cfg.preset_dump()
+
+    monkeypatch.setattr(sys, "argv", ["crawl", "run", "--preset", "news"])
+    with pytest.raises(SystemExit):
+        main()
+    error = capsys.readouterr().err
+    assert "fetch_concurrency" in error and "Preset 'news'" not in error
+
+
 def test_invalid_fetcher():
     path = preset.save("news", Settings(prompt="news"))
     path.write_text('{"prompt":"news","fetcher":"wrong"}')
-    with pytest.raises(ValueError, match="fetcher"):
+    with pytest.raises(ValueError, match=r"news.*fetcher"):
         preset.load("news")
 
 
@@ -173,3 +197,17 @@ def test_resolved_options(monkeypatch):
     assert saved["domain_budget"] == 0
     assert saved["browser_storage_state"] == cfg.browser_storage_state
     assert "preset_fields" not in cfg.checkpoint_dump()
+
+
+def test_failed_overwrite(monkeypatch):
+    path = preset.save("daily", Settings(prompt="original"))
+    original = path.read_bytes()
+
+    def fail(source, target):
+        raise OSError("write failed")
+
+    monkeypatch.setattr(type(path), "replace", fail)
+    with pytest.raises(ValueError, match="write failed"):
+        preset.save("daily", Settings(prompt="edited"), overwrite=True)
+    assert path.read_bytes() == original
+    assert list(path.parent.iterdir()) == [path]

@@ -7,13 +7,13 @@ is stubbed through the Analyzer protocol so no LLM is ever called.
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 from pathlib import Path
 
 import pytest
 
 from crawlme.analysis import AnalysisError, AnalysisResult
-from crawlme.cli.replay import run_replay
 from crawlme.config import Settings
 from crawlme.digest import Page
 from crawlme.errors import Error, ErrorHandler, ErrorPolicy, Kind
@@ -23,6 +23,7 @@ from crawlme.persist import Storage
 from crawlme.persist.read import find_run_dir
 from crawlme.runtime import Task
 from crawlme.scheduler.pipelines.replay import ReplayError
+from crawlme.ui.cli.replay import run_replay
 from crawlme.urls import URL
 
 
@@ -195,6 +196,10 @@ async def test_replay_twice(tmp_path):
     second_analyzer = _StubAnalyzer()
     second = await run_replay(cfg, "task1", analyzer=second_analyzer)
 
+    with sqlite3.connect(second.run_dir / "db" / "crawl.db") as con:
+        records = con.execute("SELECT command, usage_json FROM token_usage ORDER BY id").fetchall()
+    assert [command for command, _ in records] == ["replay", "replay"]
+    assert [json.loads(usage) for _, usage in records] == [first.usage, second.usage]
     assert second.published == 0
     assert second.skipped == 2
     assert second_analyzer.calls == []  # no LLM calls at all

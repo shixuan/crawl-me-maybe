@@ -5,13 +5,14 @@ from unittest.mock import AsyncMock
 import pytest
 
 from crawlme.analysis import AnalysisResult
-from crawlme.cli import _dispatch
 from crawlme.config import Settings
 from crawlme.dedup import Group
 from crawlme.digest import Page
 from crawlme.goals import Goal
 from crawlme.persist import Storage
 from crawlme.runtime import Task
+from crawlme.ui.cli import _dispatch
+from crawlme.ui.dashboard.reader import read_run
 from crawlme.urls import URL
 
 
@@ -54,7 +55,7 @@ async def test_existing_results_command(tmp_path, monkeypatch, capsys, fail):
         budget = kwargs["budget"]
         return FakeGrouper()
 
-    monkeypatch.setattr("crawlme.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
     monkeypatch.setattr("crawlme.scheduler.pipelines.factory.Grouper.from_settings", build)
     monkeypatch.setattr("crawlme.llm.close_litellm_clients", AsyncMock())
     args = argparse.Namespace(
@@ -70,6 +71,12 @@ async def test_existing_results_command(tmp_path, monkeypatch, capsys, fail):
             await _dispatch(args)
     else:
         await _dispatch(args)
+    if not fail:
+        run = storage.raw_dir.parent.name
+        (entry,) = read_run(tmp_path, run, goal.goal_id)["token_usage"]
+        assert entry["command"] == "dedup"
+        assert entry["usage"]["used"] == 15
+        assert not read_run(tmp_path, run, other.goal_id)["token_usage"]
     assert calls == [True]
     out = capsys.readouterr().out
     assert "10 in / 5 out" in out
@@ -81,7 +88,7 @@ async def test_existing_results_command(tmp_path, monkeypatch, capsys, fail):
 
 
 async def test_missing_task_returns_failure_without_llm(tmp_path, monkeypatch, capsys):
-    monkeypatch.setattr("crawlme.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.dedup.Settings", lambda: Settings(_env_file=None, result_dir=tmp_path))
     factory = AsyncMock()
     monkeypatch.setattr("crawlme.scheduler.pipelines.factory.Grouper.from_settings", factory)
     monkeypatch.setattr("crawlme.llm.close_litellm_clients", AsyncMock())

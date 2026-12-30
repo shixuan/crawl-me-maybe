@@ -137,14 +137,14 @@ def test_checkpoint_resume(tmp_path, interrupt, legacy):
         "LLM_CONCURRENCY": "1",
         "FETCH_CONCURRENCY": "1",
         "ANALYSIS_ENABLED": "true",
-        "FETCHER": "http",
+        "FETCHER": "auto",
         "EXPAND_SEEDS": "false",
         "HTTP_PROXY": "",
         "HTTPS_PROXY": "",
         "ALL_PROXY": "",
         "NO_PROXY": "127.0.0.1",
     }
-    command = [sys.executable, "-c", "from crawlme.cli import main; main()"]
+    command = [sys.executable, "-c", "from crawlme.ui.cli import main; main()"]
     root = tmp_path / "results"
     process = None
     try:
@@ -262,6 +262,9 @@ def test_checkpoint_resume(tmp_path, interrupt, legacy):
             duration = totals.pop("duration_sec")
             assert type(duration) is int and duration >= 0
             assert totals == {"pages_fetched": 2, "tokens_used": 75}
+            command, usage = db.execute("SELECT command, usage_json FROM token_usage").fetchone()
+            assert command == "resume"
+            assert json.loads(usage)["used"] == totals["tokens_used"]
             assert db.execute("SELECT COUNT(*) FROM pages").fetchone()[0] == 2
             assert db.execute("SELECT COUNT(*) FROM page_analyses").fetchone()[0] == 2
             assert db.execute("SELECT COUNT(*) FROM dedup_groups").fetchone()[0] == 1

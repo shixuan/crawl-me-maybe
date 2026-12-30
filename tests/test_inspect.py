@@ -11,12 +11,12 @@ from pathlib import Path
 
 import pytest
 
-from crawlme.cli.inspect import InspectError, _result_lines, cmd_inspect, inspect_task
 from crawlme.config import Settings
 from crawlme.digest import Page
 from crawlme.goals import Goal
 from crawlme.persist import Storage
 from crawlme.runtime import Task
+from crawlme.ui.cli.inspect import InspectError, _result_lines, cmd_inspect, inspect_task
 from crawlme.urls import URL
 
 
@@ -157,7 +157,7 @@ async def test_inspect_escapes_db_path(tmp_path):
 @pytest.mark.asyncio
 async def test_cmd_summary(tmp_path, monkeypatch, capsys):
     await _write_run(tmp_path, "20260101_000001")
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
 
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export=None))
 
@@ -173,7 +173,7 @@ async def test_cmd_summary(tmp_path, monkeypatch, capsys):
 @pytest.mark.asyncio
 async def test_cmd_goal_roles(tmp_path, monkeypatch, capsys):
     await _write_run(tmp_path, "20260101_000001")
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
 
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export=None))
 
@@ -185,7 +185,7 @@ async def test_cmd_goal_roles(tmp_path, monkeypatch, capsys):
 @pytest.mark.asyncio
 async def test_cmd_json(tmp_path, monkeypatch, capsys):
     await _write_run(tmp_path, "20260101_000001")
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
 
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export="json"))
 
@@ -199,7 +199,7 @@ async def test_cmd_json(tmp_path, monkeypatch, capsys):
 @pytest.mark.asyncio
 async def test_cmd_csv(tmp_path, monkeypatch, capsys):
     await _write_run(tmp_path, "20260101_000001")
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
 
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export="csv"))
 
@@ -237,7 +237,7 @@ async def test_json_evidence(tmp_path, monkeypatch, capsys):
     await db._write_queue.join()
     await db.close()
 
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export="json"))
     rows = json.loads(capsys.readouterr().out)
 
@@ -253,7 +253,7 @@ async def test_csv_no_fields(tmp_path, monkeypatch, capsys):
     """Every goal declares its own fields, so there is no stable column
     set; inventing one per export would make two exports disagree."""
     await _write_run(tmp_path, "20260101_000001")
-    monkeypatch.setattr("crawlme.cli.inspect.Settings", lambda: _cfg(tmp_path))
+    monkeypatch.setattr("crawlme.ui.cli.inspect.Settings", lambda: _cfg(tmp_path))
     await cmd_inspect(argparse.Namespace(task_id="task1", goal=None, during=None, export="csv"))
     header = capsys.readouterr().out.splitlines()[0]
     assert "extracted" not in header
@@ -310,7 +310,7 @@ def test_a_later_result_reads_as_a_start() -> None:
 
 @pytest.mark.parametrize("same_time", [False, True])
 async def test_replay_uses_latest_dates(tmp_path, capsys, same_time):
-    from crawlme.cli.inspect import _print_summary
+    from crawlme.ui.cli.inspect import _print_summary
 
     run = await _write_run(tmp_path, "20260101_000001")
     with sqlite3.connect(run / "db" / "crawl.db") as con:

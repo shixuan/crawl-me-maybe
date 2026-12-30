@@ -218,6 +218,8 @@ class ReplayPipeline(Pipeline[ReplayInput, ReplayResult]):
         await worker.aclose()
         dedup = await self._dedup.run(goal, context)
 
+        usage = budget.dump()
+        storage.save_token_usage(task_id, goal.goal_id, "replay", usage)
         return ReplayResult(
             task_id=task_id,
             run_dir=run_dir,
@@ -231,7 +233,7 @@ class ReplayPipeline(Pipeline[ReplayInput, ReplayResult]):
             empty=empty,
             failed=failed,
             published=published,
-            usage=budget.dump(),
+            usage=usage,
             dedup=dedup,
         )
 

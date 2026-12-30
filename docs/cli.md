@@ -7,7 +7,7 @@ Prefer a browser? Open the [dashboard](../README.md#quick-start).
 **Run the full setup wizard** from the project folder with Python 3.10 or later.
 
 ```bash
-python3 scripts/wizard.py
+./bin/wizard
 ```
 
 Choose your provider and model, then paste your API key. The wizard saves them in `.env` and installs dependencies. This example only needs web pages, so you can skip **Optional sources**.
@@ -29,12 +29,12 @@ crawl inspect <task-id>
 
 ## Install
 
-Run `python3 scripts/wizard.py` for the full setup. To repeat just one step, use one of these options.
+Run `./bin/wizard` for the full setup. To repeat just one step, use one of these options.
 
 ```bash
-python3 scripts/wizard.py --model    # Choose a model and save credentials in .env
-python3 scripts/wizard.py --env      # Install dependencies and optional sources
-python3 scripts/wizard.py --session  # Choose platforms and save browser sessions
+./bin/wizard --model    # Choose a model and save credentials in .env
+./bin/wizard --env      # Install dependencies and optional sources
+./bin/wizard --session  # Choose platforms and save browser sessions
 ```
 
 ### Manual installation
@@ -50,7 +50,7 @@ cp -n .env.example .env
 
 Set `LLM_MODEL` and `LLM_API_KEY` in `.env`. For a custom endpoint, set `LLM_BASE_URL` as well. Without an API key or endpoint, the crawler can fetch pages but skips model-based search, ranking and extraction.
 
-In Windows PowerShell, run `py scripts/wizard.py` and activate with `.\.venv\Scripts\Activate.ps1`.
+In Windows PowerShell, run `py bin/wizard` and activate with `.\.venv\Scripts\Activate.ps1`.
 
 ## Source examples
 
@@ -172,7 +172,7 @@ Name the fields you want in the prompt, such as “shop, offer and deadline”. 
 | `--depth-limit` | `5` | Maximum candidate depth, starting at `0` for seeds |
 | `--since` | none | Publication cutoff, e.g. `"2 weeks"` or `2026-08-01`, overriding any cutoff inferred from the prompt |
 | `--draining` | off | Disable the page limit. Other budgets and stop conditions still apply |
-| `--fetcher` | per URL | `http` uses HTTP with automatic platform rendering. `browser` renders everything |
+| `--fetcher` | `auto` | `auto` selects HTTP or browser by URL. `browser` renders everything |
 | `--session` | automatic | Load [saved sessions](#using-saved-sessions) for required platforms or supply one or more files |
 | `--ignore-robots` | off | Bypass robots.txt rules and requested delays |
 | `--max-relevant` | `0` | Relevant-page target before grouping (`0` disables). In-flight analysis may overshoot |
@@ -299,3 +299,26 @@ If you set an option in multiple places, the leftmost source takes priority.
 **CLI flags → preset → shell environment → `.env` → built-in defaults**
 
 `crawl run --preset` uses your current model and reasoning settings. `crawl resume` keeps the original ones. Both use your current API credentials.
+
+## Troubleshooting
+
+### Upgrading from 0.9.0
+
+If you need to resume a crawl whose checkpoint uses the old default fetcher (`http`), finish it with the previous version before upgrading. The new version cannot resume those checkpoints or extract presets from them. You can still view saved results.
+
+After pulling the changes, activate your existing virtual environment and run these commands from the project folder to refresh the `crawl` entry point. This also fixes an import error mentioning `crawlme.cli`.
+
+```bash
+python -m pip install -e .
+crawl --help
+```
+
+The automatic fetcher is now called `auto`. It still chooses HTTP or a browser for each URL. Update any explicit uses of the old name.
+
+| Where | Old | New |
+|---|---|---|
+| Scripts | `--fetcher http` | `--fetcher auto` |
+| Shell or `.env` | `FETCHER=http` | `FETCHER=auto` |
+| `.crawlme/presets/*.json` | `"fetcher": "http"` | `"fetcher": "auto"` |
+
+Leave `browser` unchanged.

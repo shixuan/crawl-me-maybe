@@ -17,9 +17,9 @@ from unittest.mock import MagicMock
 import pytest
 
 from crawlme.checkpoint import VERSION
-from crawlme.cli import _dispatch
 from crawlme.config import Settings
 from crawlme.persist import Storage
+from crawlme.ui.cli import _dispatch
 
 # Commands use this interpreter and test-generated arguments only.
 # ruff: noqa: S603
@@ -57,7 +57,7 @@ def test_cli_resume_process(tmp_path, interrupt):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     env = {**os.environ, "LLM_API_KEY": "", "LLM_BASE_URL": "", "EXPAND_SEEDS": "false"}
-    command = [sys.executable, "-c", "from crawlme.cli import main; main()"]
+    command = [sys.executable, "-c", "from crawlme.ui.cli import main; main()"]
     root = tmp_path / "results"
     process = subprocess.Popen(
         [
@@ -158,7 +158,7 @@ async def test_reject_checkpoint(tmp_path, capsys, monkeypatch, payload):
     def fail(*args, **kwargs):
         raise AssertionError("workers must not be created without a supported checkpoint")
 
-    monkeypatch.setattr("crawlme.cli.resume.create_crawl", fail)
+    monkeypatch.setattr("crawlme.ui.cli.resume.create_crawl", fail)
     with pytest.raises(SystemExit) as error:
         await _dispatch(argparse.Namespace(command="resume", task_id="test", result_dir=str(tmp_path), log_level=None))
     assert error.value.code == 1
@@ -201,7 +201,7 @@ async def test_resume_session(tmp_path, capsys, monkeypatch, case):
     await storage.close()
     args = argparse.Namespace(command="resume", task_id="test", result_dir=str(tmp_path), log_level=None, session=None)
     factory = MagicMock(side_effect=RuntimeError("stop before engine startup"))
-    monkeypatch.setattr("crawlme.cli.resume.create_crawl", factory)
+    monkeypatch.setattr("crawlme.ui.cli.resume.create_crawl", factory)
     if case in {"valid", "default"}:
         with pytest.raises(RuntimeError, match="stop before engine startup"):
             await _dispatch(args)

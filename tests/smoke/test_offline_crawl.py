@@ -137,7 +137,7 @@ def test_cli_clean_exit(site: str, tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from crawlme.cli import main; main()",
+            "from crawlme.ui.cli import main; main()",
             "run",
             _PROMPT,
             "--seeds",
@@ -192,7 +192,7 @@ def test_cli_bad_since(site: str, tmp_path: Path) -> None:
         [
             sys.executable,
             "-c",
-            "from crawlme.cli import main; main()",
+            "from crawlme.ui.cli import main; main()",
             "run",
             "anything",
             "--seeds",

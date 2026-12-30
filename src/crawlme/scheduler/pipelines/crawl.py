@@ -230,6 +230,8 @@ class CrawlPipeline(Pipeline[CrawlInput, Task]):
                 await context.stop_checkpoints()
                 await self.abort()
             await self._dedup.run(goal, context)
+            command = "resume" if input.checkpoint is not None else "crawl"
+            self._storage.save_token_usage(task.task_id, goal.goal_id, command, self._budget.dump())
             self._finish_run()
         except asyncio.CancelledError:
             task.state = "INTERRUPTED"

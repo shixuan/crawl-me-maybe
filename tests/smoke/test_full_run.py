@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 
-from dashboard.serve import Handler as DashboardHandler
+from crawlme.ui.dashboard.serve import Handler as DashboardHandler
 
 
 @pytest.fixture(scope="module")
@@ -167,7 +167,7 @@ def completed_run(tmp_path_factory):
             [
                 sys.executable,
                 "-c",
-                "from crawlme.cli import main; main()",
+                "from crawlme.ui.cli import main; main()",
                 "run",
                 "Find free workshops",
                 "--seeds",
@@ -212,7 +212,7 @@ def completed_run(tmp_path_factory):
             assert db.execute("SELECT count(*) FROM page_analyses WHERE classification='IRRELEVANT'").fetchone()[0] >= 1
         inspect_env = {**env, "RESULT_DIR": str(root / "results")}
         exported = subprocess.run(  # noqa: S603
-            [sys.executable, "-c", "from crawlme.cli import main; main()", "inspect", task, "--export", "json"],
+            [sys.executable, "-c", "from crawlme.ui.cli import main; main()", "inspect", task, "--export", "json"],
             cwd=root,
             env=inspect_env,
             capture_output=True,
@@ -246,6 +246,11 @@ def test_full_run(completed_run):
         response = client.get(f"{url}/api/run/{run}")
         response.raise_for_status()
         data = response.json()
+    (entry,) = data["token_usage"]
+    assert entry["command"] == "crawl"
+    usage = entry["usage"]
+    assert usage["by_stage"]["dedup"]["calls"] == 1
+    assert usage["used"] == sum(s["input_tokens"] + s["output_tokens"] for s in usage["by_stage"].values())
     rows = {urlsplit(row["url"]).path: row for row in data["rows"]}
     assert rows["/a"]["extracted"]["offer"]["value"] == "Free workshop"
     assert rows["/unrelated"]["classification"] == "IRRELEVANT"
@@ -291,16 +296,57 @@ def dashboard_page(completed_run):
 
 
 @pytest.mark.browser
+def test_usage_history(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def history(route):
+        data = route.fetch().json()
+        entry = data["token_usage"][0]
+        data["token_usage"] = [
+            {**entry, "command": "replay"},
+            {**entry, "usage": {"used": 42}},
+        ]
+        route.fulfill(json=data)
+
+    page.route("**/api/run/**", history)
+    page.set_viewport_size({"width": 360, "height": 740})
+    page.reload()
+    page.locator("#open-usage").click()
+    expect(page.locator("#usage-total")).to_contain_text("replay")
+    expect(page.locator(".usage-stage")).to_have_count(5)
+    assert page.locator("#token-usage").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#usage-entry-trigger").click()
+    page.locator('#usage-entry-choices [data-value="1"]').click()
+    expect(page.locator("#usage-total")).to_have_text("crawl · 42")
+    expect(page.locator(".usage-stage")).to_have_count(0)
+
+
+@pytest.mark.browser
 def test_dashboard_results(dashboard_page):
     from playwright.sync_api import expect
 
     page = dashboard_page
+    panel = page.locator("#token-usage")
+    page.locator("#open-usage").click()
+    expect(panel).to_be_visible()
+    expect(panel.locator("#usage-total")).to_contain_text("crawl")
+    stage = panel.locator(".usage-stage").filter(has_text="dedup")
+    stage.locator("summary").click()
+    expect(stage.locator("dd").last).to_have_text("1")
+    panel.get_by_role("button", name="close").click()
+    expect(panel).to_be_hidden()
     expect(page.locator("#cards > .result")).to_have_count(1)
     expect(page.locator("#cards")).to_contain_text("Open workshop")
+    page.locator("#open-filters").click()
+    expect(page.locator("#filter-dialog")).to_be_visible()
     page.locator("#when-chips button", has_text="past").click()
     expect(page.locator("#cards > .result")).to_have_count(2)
     expect(page.locator("#cards")).to_contain_text("Expired workshop")
     page.locator("#chips button", has_text="irrelevant").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#filter-dialog")).to_be_hidden()
     expect(page.locator("#cards")).to_contain_text("No workshop is offered on this page.")
 
 
@@ -327,3 +373,278 @@ def test_drawer_history(dashboard_page, width):
     expect(page.locator("#q")).to_be_visible()
     page.go_forward()
     expect(page.locator('[data-page="settings/model"]')).to_be_visible()
+
+
+@pytest.mark.browser
+def test_form_rules(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    expected = []
+
+    def preferences(route):
+        data = route.fetch().json()
+        expected.extend(data["data"])
+        data["data"]["fetch_concurrency"].update(minimum=2, maximum=20)
+        route.fulfill(json=data)
+
+    page.route("**/api/settings/advanced", preferences)
+    page.goto(page.url.split("#")[0] + "#/settings/advanced")
+    form = page.locator("#advanced-settings")
+    downloads = form.locator('[name="fetch_concurrency"]')
+    expect(downloads).to_have_attribute("min", "2")
+    names = form.locator("input[name], select[name]").evaluate_all("fields => fields.map(field => field.name)")
+    assert sorted(names) == sorted(expected)
+    expect(downloads).to_have_attribute("max", "20")
+    expect(downloads).to_have_attribute("step", "1")
+    downloads.fill("21")
+    assert not downloads.evaluate("input => input.checkValidity()")
+    timeout = form.locator('[name="fetch_timeout_read"]')
+    expect(timeout).to_have_attribute("step", "any")
+    timeout.fill("0")
+    assert not timeout.evaluate("input => input.checkValidity()")
+    timeout.fill("0.5")
+    assert timeout.evaluate("input => input.checkValidity()")
+
+    page.goto(page.url.split("#")[0] + "#/new")
+    budget = page.locator('#new-crawl [name="page-budget"]')
+    expect(budget).to_have_attribute("min", "0")
+    expect(budget).to_have_attribute("step", "1")
+
+
+@pytest.mark.browser
+def test_crawl_defaults(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    defaults = {"fetcher": "auto", "analysis": "off", "dedup": "on", "log-level": "INFO"}
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["choice_defaults"] = defaults
+        route.fulfill(json=data)
+
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/jobs", lambda route: route.fulfill(status=400, json={"error": "Test stopped"}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    form.locator("summary", has_text="sources and analysis").click()
+    for name, value in defaults.items():
+        expect(form.locator(f"#{name}-trigger")).to_have_text(value)
+    form.locator("#analysis-trigger").click()
+    form.locator('#analysis-choices [data-value="on"]').click()
+    defaults["log-level"] = "DEBUG"
+    form.dispatch_event("revisit")
+    expect(form.locator("#log-level-trigger")).to_have_text("DEBUG")
+    expect(form.locator("#analysis-trigger")).to_have_text("on")
+    form.locator('[name="prompt"]').fill("Find workshops")
+    form.locator('[name="seeds"]').fill("https://example.org")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["analysis"] == "on"
+    assert not {"log-level", "fetcher", "dedup"} & payload.keys()
+
+
+@pytest.mark.browser
+def test_draining_toggle(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    form.locator("summary", has_text="budgets and limits").click()
+    draining = form.locator('[name="draining"]')
+    pages = form.locator('[name="page-budget"]')
+    pages.fill("20")
+    draining.check()
+    expect(pages).to_be_disabled()
+    draining.uncheck()
+    expect(pages).to_have_value("20")
+    pages.fill("0")
+    expect(draining).to_be_checked()
+    expect(pages).to_be_disabled()
+    draining.uncheck()
+    expect(pages).to_have_value("20")
+
+
+@pytest.mark.browser
+def test_crawl_preset(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["presets"] = ["demo"]
+        data["data"]["choice_defaults"]["analysis"] = "on"
+        data["data"]["limits"]["page-budget"]["default"] = 37
+        route.fulfill(json=data)
+
+    preset = {
+        "prompt": "Find workshops",
+        "seeds": "https://example.org/a,b",
+        "page-budget": 0,
+        "expand-seeds": True,
+        "session": ["saved.json"],
+        "analysis": "off",
+    }
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/presets", lambda route: route.fulfill(json=preset))
+    page.route("**/api/jobs", lambda route: route.fulfill(status=400, json={"error": "Test stopped"}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    form = page.locator("#new-crawl")
+    picker = form.locator("#preset-dropdown")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="demo").click()
+    expect(form.locator('[name="prompt"]')).to_have_value(preset["prompt"])
+    expect(form.locator("#analysis-trigger")).to_have_text("off")
+    expect(form.locator('[name="page-budget"]')).to_be_disabled()
+    skip = form.get_by_role("radio", name="Run without saving")
+    update = form.locator('[name="saving"][value="update"]')
+    create = form.get_by_role("radio", name="save as a new preset")
+    save = form.locator('[name="save-preset"]')
+    expect(skip).to_be_checked()
+    expect(save).to_be_hidden()
+    expect(form.locator("#update-name")).to_have_text("demo")
+    create.check()
+    save.fill("copy")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["save-preset"] == "copy" and "update-preset" not in payload
+    assert "saving" not in payload
+    update.check()
+    expect(save).to_be_hidden()
+    expect(create).not_to_be_checked()
+    expect(form.locator("#preset-sessions")).to_be_checked()
+    expect(form.locator("#search-platforms")).to_be_hidden()
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["update-preset"] == "on" and "save-preset" not in payload
+    assert payload["seed-file"] == [preset["seeds"]]
+    assert payload["draining"] == "on" and payload["analysis"] == "off"
+    assert "session" not in payload and "page-budget" not in payload
+    form.locator("summary", has_text="budgets and limits").click()
+    draining = form.locator('[name="draining"]')
+    pages = form.locator('[name="page-budget"]')
+    draining.uncheck()
+    expect(pages).to_have_value("37")
+    with page.expect_request("**/api/jobs") as request:
+        form.locator('button[type="submit"]').click()
+    payload = request.value.post_data_json
+    assert payload["page-budget"] == "37" and "draining" not in payload
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="no preset").click()
+    expect(form.locator('[name="prompt"]')).to_have_value("")
+    expect(form.locator('[name="page-budget"]')).to_be_enabled()
+    expect(form.locator("#analysis-trigger")).to_have_text("on")
+    expect(update).to_be_hidden()
+    expect(skip).to_be_checked()
+    expect(save).to_be_hidden()
+    expect(form.locator("#preset-sessions")).to_be_hidden()
+    form.locator('[name="expand-seeds"]').check()
+    expect(form.locator("#search-platforms")).to_be_visible()
+
+
+@pytest.mark.browser
+def test_manage_presets(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.set_viewport_size({"width": 390, "height": 844})
+
+    def presets(route):
+        data = route.request.post_data_json
+        if data["action"] == "save":
+            assert data["task"] and data["name"] == "daily"
+            route.fulfill(json={"presets": ["daily"], "form": {"prompt": "Saved goal"}})
+        else:
+            assert data["action"] == "delete" and data["name"] == "daily"
+            route.fulfill(json={"presets": []})
+
+    page.route("**/api/presets", presets)
+    page.goto(page.url.split("#")[0] + "#/new")
+    manage = page.locator("#manage-presets")
+    manage.click()
+    dialog = page.locator("#preset-dialog")
+    picker = dialog.locator("#preset-task-dropdown")
+    expect(picker.get_by_role("combobox")).to_have_text("choose a run")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option").nth(1).click()
+    dialog.get_by_label("preset name").fill("daily")
+    dialog.get_by_role("button", name="save and load").click()
+    expect(dialog).to_be_hidden()
+    expect(page.locator("#preset-dropdown button")).to_have_text("daily")
+    expect(page.locator('#new-crawl [name="prompt"]')).to_have_value("Saved goal")
+    manage.click()
+    page.once("dialog", lambda confirmation: confirmation.accept())
+    dialog.get_by_role("button", name="delete daily").click()
+    expect(dialog.locator("#saved-presets li")).to_have_count(0)
+    dialog.get_by_role("button", name="close").click()
+    expect(page.locator("#preset-dropdown button")).to_have_text("no preset")
+
+
+@pytest.mark.browser
+def test_preset_pages(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def options(route):
+        data = route.fetch().json()
+        data["data"]["presets"] = [f"item{i:03}" for i in range(41)]
+        route.fulfill(json=data)
+
+    page.route("**/api/crawl-options", options)
+    page.route("**/api/presets", lambda route: route.fulfill(json={"prompt": route.request.post_data_json["name"]}))
+    page.goto(page.url.split("#")[0] + "#/new")
+    picker = page.locator("#preset-dropdown")
+    picker.get_by_role("combobox").click()
+    picker.get_by_role("option", name="find more presets…").click()
+    rows = page.locator("#saved-presets li")
+    expect(rows).to_have_count(20)
+    page.locator("#preset-pages").get_by_text("next").click()
+    expect(rows.first).to_contain_text("item020")
+    page.locator("#find-preset").fill("ITEM040")
+    expect(rows).to_have_count(1)
+    rows.get_by_role("button", name="load item040").click()
+    expect(picker.get_by_role("combobox")).to_have_text("item040")
+    expect(page.locator('#new-crawl [name="prompt"]')).to_have_value("item040")
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("width", [390, 1280])
+def test_form_styles(dashboard_page, width):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(page.url.split("#")[0] + "#/new")
+    expect(page.locator("#preset-trigger")).to_be_visible()
+
+    def typography(selector):
+        values = page.locator(selector).evaluate_all(
+            """nodes => nodes.map(node => {
+              const s = getComputedStyle(node);
+              return [s.fontFamily, s.fontSize, s.fontWeight, s.color, s.textDecorationLine].join('|');
+            })"""
+        )
+        assert len(set(values)) == 1, selector
+        return values[0]
+
+    headings = typography(".settings h3, .settings summary, .settings fieldset:not(.choice-field) > legend")
+    labels = typography(".settings label:not(.check), .settings .choice-field legend")
+    choices = typography(".settings .check")
+    hints = typography(".settings .hint, .settings small")
+    assert "|16px|700|" in headings
+    assert "|14px|600|" in labels
+    assert "|14px|500|" in choices
+    assert "|13px|500|" in hints
+    page.locator('label[for="preset-trigger"]').click()
+    expect(page.locator("#preset-choices")).to_be_visible()
+    typography(".settings .select, .settings .select-option, .settings textarea")
+    page.mouse.move(0, 0)
+    assert typography(".job-actions a[href='#/new'], #manage-presets, #choose-seeds").endswith("|none")

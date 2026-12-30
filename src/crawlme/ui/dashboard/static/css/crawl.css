@@ -1,0 +1,73 @@
+#new-crawl textarea { line-height: 1.5; resize: vertical; }
+#new-crawl .form-section {
+  margin-top: 22px;
+  border: 0;
+}
+#new-crawl .section-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 0;
+  padding: 0;
+}
+#new-crawl .section-title::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.check-row:not([hidden]) { display: flex; flex-wrap: wrap; gap: 0 22px; }
+#jobs { max-width: 760px; overflow-wrap: anywhere; }
+#job-goal { white-space: pre-wrap; }
+#jobs .log-output:has(pre:not([hidden])) { height: clamp(220px, 52svh, 640px); }
+
+#seed-name { overflow-wrap: anywhere; }
+
+#saved-presets li, #preset-pages:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+#saved-presets { max-height: 32vh; overflow-y: auto; list-style: none; margin: 0; padding: 0; }
+#saved-presets li { padding: 12px 0; overflow-wrap: anywhere; }
+#saved-presets li + li { border-top: 1px solid var(--line); }
+#saved-presets button:first-child { text-align: left; overflow-wrap: anywhere; }
+#saved-presets button:last-child { flex: none; }
+#find-preset { margin: 12px 0; }
+#preset-pages button:disabled { opacity: .5; cursor: default; text-decoration: none; }
+#preset-pages .hint { margin: 0 auto; }
+#preset-manager legend { padding: 0; }
+#preset-manager footer { justify-content: space-between; }
+#preset-status { font-size: 14px; overflow-wrap: anywhere; }
+#preset-status:empty { display: none; }
+#preset-status.error { color: #ad3344; }
+#preset-saving + input { margin: 10px 0 0 28px; width: calc(100% - 28px); }
+#update-name, #preset-sessions + span { overflow-wrap: anywhere; }
+
+#job-stats:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr));
+  gap: 14px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+}
+#job-stats dt { color: var(--muted); font-size: 13px; }
+#job-stats dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+.job-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.job-actions [hidden] { display: none; }
+#resume-panel { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+/* Terminal foreground colors adjusted for the white log card. */
+#jobs :is(.ansi-31, .ansi-91) { color: #b52b43; }
+#jobs :is(.ansi-32, .ansi-92) { color: #00765e; }
+#jobs :is(.ansi-33, .ansi-93) { color: #925600; }
+#jobs :is(.ansi-34, .ansi-94) { color: #315bb4; }
+#jobs :is(.ansi-35, .ansi-95) { color: #933580; }
+#jobs :is(.ansi-36, .ansi-96) { color: #006e85; }
+#jobs :is(.ansi-37, .ansi-90) { color: #68707c; }
+
+#original-sessions { margin-top: 6px; }
+#resume-sessions, #resume-help { margin: 6px 0 0 28px; }
+#original-sessions .missing { color: #ad3344; }

@@ -17,8 +17,8 @@ from crawlme.llm import LLMResponse, TokenBudget
 from crawlme.persist import Storage
 from crawlme.persist.read import connect
 from crawlme.scheduler.engine import create_engine
+from crawlme.ui.dashboard import reader
 from crawlme.urls import URL
-from dashboard import reader
 
 
 def client_response(groups, *, singletons=(), truncated=False):

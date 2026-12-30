@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>crawl me maybe</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/cards.css">
+<link rel="stylesheet" href="css/runs.css">
+<link rel="stylesheet" href="css/navigation.css">
+<link rel="stylesheet" href="css/setup.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/crawl.css">
+<link rel="stylesheet" href="css/mobile.css">
+</head>
+<body>
+
+<header class="masthead">
+  <p class="tagline">Hey, I just met you. And this is crazy. But here's my sources. So, </p>
+  <h1 class="wordmark">crawl me maybe</h1>
+</header>
+
+<button id="menu" hidden type="button" aria-label="open navigation" aria-controls="drawer"
+        aria-haspopup="dialog" aria-expanded="false">
+  <span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></span>
+</button>
+
+<dialog id="drawer" aria-label="navigation">
+  <header>
+    <span class="card-title drawer-title">crawl me maybe</span>
+    <form method="dialog">
+      <button class="action" aria-label="close navigation">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </form>
+  </header>
+  <nav aria-label="main">
+    <a href="#/dashboard">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="10" rx="2"/><rect x="14" y="3" width="7" height="6" rx="2"/><rect x="3" y="17" width="7" height="4" rx="2"/><rect x="14" y="13" width="7" height="8" rx="2"/></svg>
+      dashboard
+    </a>
+    <a href="#/new">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M7.5 12h9M12 7.5v9"/></svg>
+      new crawl
+    </a>
+    <a href="#/jobs">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 4-4M3 13l2 2 4-4M4 20h4M12 6h9M12 13h9M12 20h9"/></svg>
+      jobs
+    </a>
+    <h2>settings</h2>
+    <a href="#/settings/model">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>
+      model
+    </a>
+    <a href="#/settings/sessions">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="5"/><path d="M11.5 11.5L20 3l2 2-2 2 1 1-3 3-2-2"/></svg>
+      sessions
+    </a>
+    <a href="#/settings/advanced">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/></svg>
+      preferences
+    </a>
+    <a href="#/settings/env">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="3"/><path d="M8 21h8M12 18v3M7 9l2 2-2 2M12 13h4"/></svg>
+      dependencies
+    </a>
+  </nav>
+  <footer>
+    <a href="https://github.com/shixuan/crawl-me-maybe#readme" target="_blank" rel="noopener">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 6 4 2 5v14q6-1.5 10 1 4-2.5 10-1V5q-6-1.5-10 1v14"/></svg>
+      docs
+    </a>
+    <span id="version" title="Installed Crawl Me Maybe version"></span>
+  </footer>
+</dialog>
+
+<main>
+  <section id="setup" class="installer" hidden>
+    <div class="card">
+      <h2>install crawl me maybe?</h2>
+      <p>This installs the core package for crawling web pages in the project’s <code>.venv</code>.
+        You can add optional sources later with the setup wizard.</p>
+      <p id="runtime"></p>
+      <footer>
+        <span id="status" role="status">checking setup…</span>
+        <button class="action" hidden>install</button>
+      </footer>
+    </div>
+  </section>
+
+<div class="layout" data-page="dashboard" hidden>
+
+  <section id="no-runs" class="empty" hidden>
+    <h2>no runs yet</h2>
+    <p>Why not create a new task?</p>
+    <a class="action" href="#/new">new crawl</a>
+  </section>
+
+  <aside class="rail">
+    <div class="card current-run">
+      <div id="run-summary" aria-live="polite"></div>
+      <button id="choose-run" class="action" type="button" aria-haspopup="dialog" aria-controls="run-dialog">runs</button>
+      <details class="dropdown" id="run-actions" hidden>
+        <summary class="action">actions</summary>
+        <div class="select-menu">
+          <button class="select-option" type="button" id="open-replay" aria-haspopup="dialog">replay</button>
+          <button class="select-option" type="button" id="open-dedup" aria-haspopup="dialog">dedup</button>
+        </div>
+      </details>
+    </div>
+    <div class="card rail-card">
+      <header>
+        <h2 id="run-title" class="card-title">runs</h2>
+        <form method="dialog"><button class="action" aria-label="close">×</button></form>
+      </header>
+      <label class="field">
+        <span class="field-label">with results only</span>
+        <input type="checkbox" id="only-with-results" checked>
+      </label>
+      <ol id="runs" class="runs"></ol>
+    </div>
+  </aside>
+
+  <section class="results">
+    <div class="card filters" hidden>
+      <div id="goal-block" class="goal-block" hidden>
+        <span class="goal-label">your prompt</span>
+        <p id="goal-prompt" class="goal-prompt"></p>
+      </div>
+
+      <div class="filter-row">
+        <input id="q" class="search" type="search" placeholder="search results" aria-label="search titles, summaries, fields and page text" autocomplete="off">
+      </div>
+
+      <div id="comparison" class="filter-row" hidden>
+        <button id="choose-baseline" type="button" class="action" aria-haspopup="dialog">compare with…</button>
+        <span id="baseline-name" class="field-label run-id"></span>
+        <label class="field"><span class="field-label">only new sources</span>
+          <input id="new-only" type="checkbox" disabled>
+        </label>
+        <span id="source-count" class="tally" role="status"></span>
+      </div>
+
+      <div class="filter-row meta-row">
+        <label id="goal-picker" class="field" hidden>
+          <span class="field-label">goal</span>
+          <select id="goal" class="select"></select>
+        </label>
+      </div>
+      <div class="filter-row">
+        <span id="tally" class="tally"></span>
+        <div class="result-actions">
+          <button id="open-filters" class="action" type="button" aria-haspopup="dialog" aria-controls="filter-dialog">filters</button>
+          <button id="open-usage" class="action" type="button" aria-haspopup="dialog" aria-controls="token-usage" hidden>token usage</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="cards"></div>
+    <p id="empty" class="empty" hidden>nothing here. pick another run, or loosen the filters.</p>
+  </section>
+
+</div>
+
+<form id="new-crawl" class="card page settings" data-page="new" method="post" hidden>
+  <h2>new crawl</h2>
+  <fieldset disabled>
+    <h3 class="form-section section-title">setup</h3>
+    <div class="field-heading">
+      <label for="preset-trigger">preset</label>
+      <button type="button" class="text-button" id="manage-presets" aria-haspopup="dialog">manage</button>
+    </div>
+    <select name="preset" aria-label="preset"></select>
+    <p id="preset-status" aria-live="polite"></p>
+    <label>goal
+      <textarea name="prompt" required rows="3" placeholder="what would you like to find?"></textarea>
+    </label>
+    <div class="field-heading">
+      <label for="seed-urls">seed URLs</label>
+      <input type="file" id="seed-file" accept=".json,application/json" hidden>
+      <button type="button" class="text-button" id="choose-seeds">choose JSON file</button>
+    </div>
+    <textarea id="seed-urls" name="seeds" rows="3" placeholder="one URL per line, or enable seed expansion below"></textarea>
+    <p id="seed-name" class="hint" hidden></p>
+    <label class="check"><input name="expand-seeds" type="checkbox"> expand seeds</label>
+    <fieldset class="choice-field" id="search-platforms" hidden>
+      <legend>search platforms</legend>
+      <div class="check-row"></div>
+      <p class="hint">Leave unchecked to use the default sources. Expansion requires a configured <a href="#/settings/model">model</a>.</p>
+    </fieldset>
+    <fieldset class="form-section">
+      <legend class="section-title">sessions</legend>
+      <label class="check" hidden><input id="preset-sessions" type="checkbox"> <span></span></label>
+      <div class="check-row" id="crawl-sessions"></div>
+      <p class="hint">Leave all unchecked for automatic lookup. Select files to override or <a href="#/settings/sessions">create a session</a>.</p>
+    </fieldset>
+    <details class="form-section">
+      <summary class="section-title">budgets and limits</summary>
+      <label class="check"><input name="draining" type="checkbox"> drain the frontier without a page limit</label>
+      <div class="settings-grid">
+        <label>pages<input name="page-budget" type="number"></label>
+        <label>tokens<input name="token-budget" type="number"></label>
+        <label>seconds<input name="time-budget" type="number"></label>
+        <label>relevant pages<input name="max-relevant" type="number"></label>
+        <label>link depth<input name="depth-limit" type="number"></label>
+        <label>pages per domain<input name="domain-budget" type="number"></label>
+      </div>
+      <p class="hint">Blank limits use the values shown. Set pages per domain to 0 for no per-domain limit.</p>
+    </details>
+    <details class="form-section">
+      <summary class="section-title">sources and analysis</summary>
+      <div class="settings-grid">
+        <label>allowed domains<input name="allowed-domains" placeholder="example.com, example.org"></label>
+        <label>published since<input name="since" placeholder="1 week or 2026-08-01"></label>
+        <label>fetcher<select name="fetcher"></select></label>
+        <label>analysis<select name="analysis"></select></label>
+        <label>dedup<select name="dedup"></select></label>
+        <label>log level<select name="log-level"></select></label>
+        <label>characters per page<input name="analyzer-max-chars" type="number"></label>
+      </div>
+    </details>
+    <fieldset class="form-section" id="preset-saving">
+      <legend class="section-title">save your configs?</legend>
+      <label class="check"><input type="radio" name="saving" value="none" checked> run without saving</label>
+      <label class="check" hidden>
+        <input type="radio" name="saving" value="update">
+        <span>update current preset (<span id="update-name"></span>)</span>
+      </label>
+      <label class="check"><input type="radio" name="saving" value="new"> save as a new preset</label>
+    </fieldset>
+    <input name="save-preset" aria-label="new preset name" placeholder="enter preset name" required
+           pattern=".*\S.*" hidden disabled>
+    <fieldset class="form-section">
+      <legend class="section-title">site rules</legend>
+      <label class="check"><input name="ignore-robots" type="checkbox"> ignore robots.txt</label>
+    </fieldset>
+  </fieldset>
+  <footer>
+    <span role="status">loading…</span>
+    <button type="submit" class="action" disabled>start crawl</button>
+  </footer>
+</form>
+
+<section class="page" data-page="jobs" id="jobs" hidden>
+  <div class="card">
+    <h2>jobs</h2>
+    <p id="job-goal"></p>
+    <dl id="job-stats" hidden>
+      <div><dt>task ID</dt><dd id="job-task"></dd></div>
+      <div><dt>elapsed</dt><dd id="job-time"></dd></div>
+      <div><dt id="job-pages-label">pages fetched</dt><dd id="job-pages"></dd></div>
+      <div><dt id="job-tokens-label">tokens</dt><dd id="job-tokens"></dd></div>
+    </dl>
+    <p role="status">loading…</p>
+    <div class="job-actions">
+      <button type="button" class="action" id="stop-job" hidden>stop crawl</button>
+      <a class="action" id="job-results" hidden>view results</a>
+      <a class="text-button" href="#/new">new crawl</a>
+    </div>
+    <details id="resume-panel" class="settings" hidden>
+      <summary>resume a crawl</summary>
+      <form id="resume-form">
+        <fieldset disabled>
+          <label>run<select name="task" id="resume-task"></select></label>
+          <label>log level<select name="log-level" id="resume-level"></select></label>
+          <fieldset id="resume-logins">
+            <legend>sessions</legend>
+            <div id="original-sessions" class="hint"></div>
+            <label class="check"><input type="checkbox" id="replace-sessions"> use different sessions</label>
+            <div id="resume-sessions" class="check-row" hidden></div>
+            <p id="resume-help" class="hint" hidden>
+              <span></span> <a href="#/settings/sessions">create a session</a>
+            </p>
+          </fieldset>
+        </fieldset>
+        <footer>
+          <span role="status"></span>
+          <button type="submit" class="action" disabled>resume</button>
+        </footer>
+      </form>
+    </details>
+  </div>
+</section>
+<form class="card page settings" data-page="settings/model" id="model-settings" method="post" hidden>
+  <h2>model</h2>
+  <p>Choose a provider and model, or enter a custom LiteLLM model ID.</p>
+  <fieldset disabled>
+    <div class="settings-grid">
+      <label>provider<select name="provider"><option value="">custom</option></select></label>
+      <label>model<input name="model" placeholder="openai/gpt-4o-mini" autocomplete="off"></label>
+    </div>
+    <label>API base URL (optional)<input name="base" type="url" placeholder="provider default"></label>
+    <label>API key<input name="key" type="password" autocomplete="new-password" spellcheck="false"></label>
+    <label class="check" hidden><input name="remove" type="checkbox"> remove saved key</label>
+    <p class="hint">Leave the key blank to keep it. Without a key or base URL, model stages are disabled.</p>
+  </fieldset>
+  <footer>
+    <span role="status">loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
+<form class="card page settings" data-page="settings/sessions" id="session-settings" method="post" hidden>
+  <h2>sessions</h2>
+  <p>Log in directly in your browser. Keep the tab open, then return here to save the session.</p>
+  <fieldset disabled>
+    <label>platform<select name="source"></select></label>
+    <p id="session-info"></p>
+    <label class="check" hidden><input type="checkbox" name="replace"> replace the existing file when I save</label>
+    <div id="cdp-options" hidden>
+      <p>Use this only if you already started Chrome or Edge with remote debugging enabled.</p>
+      <label>local debugging port<input name="port" type="number" min="1" max="65535" value="9222" required disabled></label>
+      <p class="hint">Sign in there, then choose connect. Only this platform’s data is saved.
+        Close the debugging browser when you’re done.</p>
+      <button type="button" class="text-button" id="use-new">use a new window instead</button>
+    </div>
+  </fieldset>
+  <p class="hint">Keep session files private. A saved file does not guarantee an active login.</p>
+  <p id="browser-deps" hidden>Choose this platform in <a href="#/settings/env">dependencies</a> and install browser support.</p>
+  <details id="login-help" hidden>
+    <summary>having trouble logging in?</summary>
+    <p>Try your installed Chrome or Edge. The dashboard opens a temporary profile, connects automatically
+      and closes the window when you save or cancel.</p>
+    <p id="cancel-hint" hidden>Cancel the current login first. Your saved file will stay unchanged.</p>
+    <div id="login-options">
+      <button type="button" class="action" id="launch-desktop">open Chrome or Edge</button>
+      <button type="button" class="text-button" id="use-cdp">connect to an existing debugging window</button>
+    </div>
+  </details>
+  <footer>
+    <span role="status">loading…</span>
+    <button class="action" type="button" id="cancel-login" hidden>cancel</button>
+    <button class="action" type="submit" disabled>open browser</button>
+  </footer>
+</form>
+<form class="page settings installer" data-page="settings/env" id="env-settings" method="post" hidden>
+  <div class="card">
+    <h2>dependencies</h2>
+    <p>Web pages are included. Install extra sources in the project’s <code>.venv</code>. Shared dependencies are installed once.</p>
+    <fieldset disabled></fieldset>
+    <footer>
+      <span role="status">loading…</span>
+      <button type="submit" class="action" disabled>install</button>
+    </footer>
+  </div>
+</form>
+<form class="card page settings" data-page="settings/advanced" id="advanced-settings" method="post" hidden>
+  <h2>preferences</h2>
+  <p>Change project defaults in <code>.env</code>. Shell variables and command-line flags take precedence.</p>
+  <fieldset disabled></fieldset>
+  <footer>
+    <span role="status">loading…</span>
+    <button type="submit" class="action" disabled>save</button>
+  </footer>
+</form>
+</main>
+
+<dialog class="run-action" id="preset-dialog" aria-labelledby="preset-title">
+  <header>
+    <h2 id="preset-title" class="card-title">manage presets</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div class="settings" id="preset-manager">
+    <form method="post">
+      <fieldset>
+        <legend>save from a previous run</legend>
+        <label>run<select id="preset-task"></select></label>
+        <label>preset name<input id="task-preset-name" placeholder="enter preset name" required></label>
+        <footer>
+          <span class="hint">Loads the saved settings without starting a crawl.</span>
+          <button type="submit" class="action" id="save-task-preset">save and load</button>
+        </footer>
+      </fieldset>
+    </form>
+    <p role="status"></p>
+    <fieldset>
+      <legend>saved presets</legend>
+      <input id="find-preset" type="search" aria-label="search presets" placeholder="search presets" hidden>
+      <ul id="saved-presets"></ul>
+      <p id="preset-empty" class="hint"></p>
+      <div id="preset-pages" hidden>
+        <button type="button" class="text-button">previous</button>
+        <span class="hint" aria-live="polite"></span>
+        <button type="button" class="text-button">next</button>
+      </div>
+    </fieldset>
+  </div>
+</dialog>
+
+<dialog id="run-dialog" aria-labelledby="run-title"></dialog>
+
+<dialog class="run-action" id="replay-dialog" aria-labelledby="replay-title">
+  <header>
+    <h2 id="replay-title" class="card-title">replay</h2>
+    <button type="button" class="info-button" aria-label="What is replay?" aria-describedby="replay-help"
+            aria-controls="replay-help" aria-expanded="false">?</button>
+    <div id="replay-help" class="info-tip field-label" role="tooltip">Re-analyse saved pages with the same or a different goal, without fetching them again.</div>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <form id="replay-form" class="settings" method="post">
+    <p id="replay-source" class="hint"></p>
+    <fieldset disabled>
+      <label>goal<textarea name="prompt" required rows="3"></textarea></label>
+      <p class="hint">Change the prompt to keep the new results separate.</p>
+      <label class="check"><input name="reextract" type="checkbox"> replace stored page text by re-extracting saved HTML</label>
+      <label class="check"><input name="force" type="checkbox" checked> re-analyse pages with existing results</label>
+      <label class="check"><input name="dedup" type="checkbox" checked> dedup after analysis</label>
+      <div class="settings-grid">
+        <label>page limit<input name="limit" type="number" min="1" placeholder="all pages"></label>
+        <label>token budget<input name="max-tokens" type="number" min="1" placeholder="unlimited"></label>
+        <label>characters per page<input name="analyzer-max-chars" type="number" min="1"></label>
+        <label>log level<select name="log-level" id="replay-level"></select></label>
+      </div>
+    </fieldset>
+    <footer>
+      <span role="status">loading…</span>
+      <button type="submit" class="action" disabled>replay</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog class="run-action" id="dedup-dialog" aria-labelledby="dedup-title">
+  <header>
+    <h2 id="dedup-title" class="card-title">dedup</h2>
+    <button type="button" class="info-button" aria-label="What is dedup?" aria-describedby="dedup-help"
+            aria-controls="dedup-help" aria-expanded="false">?</button>
+    <div id="dedup-help" class="info-tip field-label" role="tooltip">Group duplicate items for the selected goal without fetching or analysing pages again.</div>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <form id="dedup-form" class="settings" method="post">
+    <p id="dedup-source" class="hint"></p>
+    <fieldset disabled>
+      <div class="settings-grid">
+        <label>token budget<input name="max-tokens" type="number" min="1" placeholder="unlimited"></label>
+        <label>log level<select name="log-level" id="dedup-level"></select></label>
+      </div>
+    </fieldset>
+    <footer>
+      <span role="status">loading…</span>
+      <button type="submit" class="action" disabled>dedup</button>
+    </footer>
+  </form>
+</dialog>
+
+<dialog id="filter-dialog" aria-labelledby="filter-title">
+  <header>
+    <h2 id="filter-title" class="card-title">filters</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div class="filter-row" id="chips"></div>
+  <div class="filter-row" id="when-chips"></div>
+
+  <div class="filter-row meta-row" id="filter-options">
+    <label class="field">
+      <span class="field-label">has</span>
+      <select id="has-field" class="select"></select>
+    </label>
+    <label class="field">
+      <span class="field-label">headline</span>
+      <select id="headline" class="select"></select>
+    </label>
+    <label class="field">
+      <span class="field-label">during</span>
+      <select id="during" class="select">
+        <option value="">any time ahead</option>
+        <option value="7">next week</option>
+        <option value="14">next two weeks</option>
+        <option value="30">next month</option>
+        <option value="90">next three months</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">sort</span>
+      <select id="sort" class="select">
+        <option value="published">published</option>
+        <option value="title">title</option>
+        <option value="ends">when it ends</option>
+      </select>
+    </label>
+  </div>
+</dialog>
+
+<dialog id="token-usage" aria-labelledby="usage-title">
+  <header>
+    <h2 id="usage-title" class="card-title">token usage</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div id="usage-history" hidden>
+    <select id="usage-entry" aria-label="usage by execution"></select>
+  </div>
+  <div id="usage-total"></div>
+  <div id="usage-breakdown"></div>
+</dialog>
+
+<dialog id="compare-dialog" aria-labelledby="compare-title">
+  <header><h2 id="compare-title" class="card-title">compare with</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div id="baseline-list"></div>
+  <button id="clear-baseline" class="action" type="button" hidden>clear comparison</button>
+</dialog>
+
+<script type="module" src="js/masthead.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

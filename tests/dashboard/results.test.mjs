@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import * as results from '../../dashboard/static/js/results.js';
+import * as results from '../../src/crawlme/ui/dashboard/static/js/results.js';
 
 function resultState() {
   return {rows: [], groups: [], classes: new Set(), whens: new Set(), query: '', sort: 'published'};

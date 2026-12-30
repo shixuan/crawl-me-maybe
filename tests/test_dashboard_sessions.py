@@ -6,14 +6,12 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 
 from crawlme.browser import login
-from dashboard.sessions import Sessions
-from scripts.wizard import session
+from crawlme.ui.dashboard.sessions import Sessions
 
 
 @pytest.fixture
 def manager(monkeypatch, tmp_path):
-    monkeypatch.setattr(session, "ROOT", tmp_path)
-    monkeypatch.setattr("dashboard.sessions.ROOT", tmp_path)
+    monkeypatch.setattr("crawlme.ui.dashboard.sessions.ROOT", tmp_path)
     return Sessions()
 
 
@@ -34,7 +32,7 @@ def test_login_replace(manager, tmp_path):
 
 def test_cancel_login(manager):
     start = {"action": "start", "source": "reddit", "port": 9222}
-    with patch("dashboard.sessions.Thread") as thread:
+    with patch("crawlme.ui.dashboard.sessions.Thread") as thread:
         manager.handle(start)
         current = manager.status()
         assert current["port"] == 9222

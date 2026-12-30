@@ -13,7 +13,7 @@ import pytest
 
 from crawlme.browser import Browser
 from crawlme.browser.session import BrowserSession, SessionError, _login_url
-from crawlme.cli.session import cmd_session
+from crawlme.ui.cli.session import cmd_session
 
 
 def _args(**kw) -> argparse.Namespace:
@@ -161,7 +161,7 @@ async def test_interrupt_keeps_the_login(tmp_path: Path):
         raise KeyboardInterrupt
 
     with _playwright(browser):
-        with patch("crawlme.cli.session._wait_for_a_person", interrupted):
+        with patch("crawlme.ui.cli.session._wait_for_a_person", interrupted):
             out = tmp_path / "s.json"
             await cmd_session(_args(path=str(out)))
     assert json.loads(out.read_text())["cookies"]
@@ -184,7 +184,7 @@ def test_eof_is_not_a_keypress(monkeypatch):
     terminal, and reported a login that never happened."""
     import io
 
-    from crawlme.cli.session import _typed_enter
+    from crawlme.ui.cli.session import _typed_enter
 
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     monkeypatch.setattr("select.select", lambda *_a: ([sys.stdin], [], []))
@@ -194,7 +194,7 @@ def test_eof_is_not_a_keypress(monkeypatch):
 def test_a_typed_line_is_a_keypress(monkeypatch):
     import io
 
-    from crawlme.cli.session import _typed_enter
+    from crawlme.ui.cli.session import _typed_enter
 
     monkeypatch.setattr("sys.stdin", io.StringIO("\n"))
     monkeypatch.setattr("select.select", lambda *_a: ([sys.stdin], [], []))
@@ -202,7 +202,7 @@ def test_a_typed_line_is_a_keypress(monkeypatch):
 
 
 def test_nothing_waiting_is_not_a_keypress(monkeypatch):
-    from crawlme.cli.session import _typed_enter
+    from crawlme.ui.cli.session import _typed_enter
 
     monkeypatch.setattr("select.select", lambda *_a: ([], [], []))
     assert _typed_enter() is False
@@ -210,7 +210,7 @@ def test_nothing_waiting_is_not_a_keypress(monkeypatch):
 
 @pytest.mark.parametrize("platform", ["instagram", "reddit"])
 def test_session_platform_selection(platform):
-    from crawlme.cli.session import add_arguments
+    from crawlme.ui.cli.session import add_arguments
 
     parser = argparse.ArgumentParser()
     add_arguments(parser.add_subparsers())
@@ -307,7 +307,7 @@ async def test_browser_close_releases_each_resource_once():
 
 @pytest.mark.parametrize("feed, filename", [("instagram", "ig-session.json"), ("reddit", "reddit-session.json")])
 async def test_default_session_path(tmp_path, monkeypatch, feed, filename):
-    from crawlme.cli.session import add_arguments
+    from crawlme.ui.cli.session import add_arguments
 
     monkeypatch.chdir(tmp_path)
     parser = argparse.ArgumentParser()

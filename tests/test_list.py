@@ -7,7 +7,7 @@ from datetime import datetime
 
 from rich.cells import cell_len
 
-from crawlme.cli import main
+from crawlme.ui.cli import main
 
 
 def _run(root, name, task, started, prompt):

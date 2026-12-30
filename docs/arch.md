@@ -88,10 +88,12 @@ saved page inputs. Dashed arrows show delayed work or candidates for a later pas
 
 | Location | Responsibility |
 |---|---|
-| `cli/` | Parse commands, apply settings, build goals, report results |
+| `ui/cli/` | Parse commands, apply settings, build goals, report results |
+| `ui/wizard/` | Guide users through model setup, optional dependencies and browser login |
+| `ui/install.py` | Check and install project dependencies for the wizard and dashboard |
 | `config/` | Define settings, select fields for each configuration source and manage named presets |
-| `cli/__init__.py` | Dispatch commands, close LLM clients, emit reports and apply exit codes |
-| `cli/report.py` | Format crawl, replay and dedup reports and derive exit codes |
+| `ui/cli/__init__.py` | Dispatch commands, close LLM clients, emit reports and apply exit codes |
+| `ui/cli/report.py` | Format crawl, replay and dedup reports and derive exit codes |
 | `scheduler/engine/factory.py` | Create a generic Engine and bind a supplied Pipeline |
 | `scheduler/pipelines/factory.py` | Assemble and inject workers and their component dependencies |
 | `scheduler/engine/engine.py` | Run lifecycle, stopping and admission policy, checkpoint timing |
@@ -124,9 +126,9 @@ saved page inputs. Dashed arrows show delayed work or candidates for a later pas
 | `persist/queries.py` | Share result queries and dedup input mapping across readers |
 | `scheduler/workers/persist.py` | Coordinate page file writes and database queuing through Storage |
 | `util/dates.py` | Parse event dates and assign result groups |
-| `dashboard/serve.py` | Loopback HTTP server, API routes and static file delivery |
-| `dashboard/reader.py` | Read-only run queries, snapshot validation and JSON response fields |
-| `dashboard/static/` | Browser entry point, JavaScript modules and styles |
+| `ui/dashboard/serve.py` | Loopback HTTP server, API routes and static file delivery |
+| `ui/dashboard/reader.py` | Read-only run queries, snapshot validation and JSON response fields |
+| `ui/dashboard/static/` | Browser entry point, JavaScript modules and styles |
 
 Workers are concrete classes with different input and output types, not interchangeable
 pipeline steps. They do not receive the engine. Analysis and ranking workers update
@@ -285,7 +287,7 @@ and a flag indicating whether a file contains other domains. It suggests
 2. Add its platform ID, label and installation extras to
    [platforms/meta.json](../src/crawlme/platforms/meta.json). For saved logins,
    set `session.filename` and list the operations requiring login in
-   `session.required_for` (`fetch`, `search` or both). The wizard reads this metadata. New dependency groups also need a label in `scripts/wizard/env.py` (`COMPONENTS`).
+   `session.required_for` (`fetch`, `search` or both). The wizard reads this metadata. New dependency groups also need a label in `ui/install.py` (`COMPONENTS`).
 3. For platform search, implement `SearchAdapter` and register it in `FEEDS`.
    The current login command also looks up `FEEDS` and opens `https://www.<DOMAIN>/`.
    A fetch-only platform with login, a different login URL or multiple unrelated
@@ -704,17 +706,17 @@ scheme that guarantees compatibility across versions.
 
 ## Dashboard
 
-Run `python3 dashboard/serve.py` from the checkout. The loopback server checks the
+Run `./bin/dashboard` from the checkout. The loopback server checks the
 current interpreter and the project's `.venv` before loading the results UI.
 If neither can load the application, the standard-library setup server uses the same
 `index.html` as the full application. Its only write endpoint, `POST /api/setup`, requires the local
 origin and a per-server token. It accepts no arguments. `bootstrap.py` runs the
-wizard's core install in a subprocess and keeps the latest 200 lines in memory.
+shared installer in a subprocess and keeps the latest 200 lines in memory.
 The page polls `GET /api/setup` during installation. Once the project interpreter
 can load the dashboard, it takes over the same port and serves the results UI.
 
 The results server exposes only
-`dashboard/static/` as files. The browser loads native ES modules without a build step.
+`ui/dashboard/static/` as files. The browser loads native ES modules without a build step.
 `reader.py` reads each selected goal and its dedup snapshot in a single SQLite
 transaction. The API paths and response fields are independent of the static file layout.
 

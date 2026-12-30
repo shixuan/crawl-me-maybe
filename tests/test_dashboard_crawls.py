@@ -14,15 +14,22 @@ from crawlme.config import DEFAULTS, Settings, preset
 from crawlme.goals import Goal
 from crawlme.persist import Lock
 from crawlme.persist.storage import DDL
-from dashboard.crawls import arguments, dedup_arguments, manage_preset, options, replay_arguments, resume_arguments
-from dashboard.jobs import BusyError, Jobs
-from dashboard.reader import list_runs, read_progress, replay_progress
-from scripts.wizard import session
+from crawlme.platforms import session_path
+from crawlme.ui.dashboard.crawls import (
+    arguments,
+    dedup_arguments,
+    manage_preset,
+    options,
+    replay_arguments,
+    resume_arguments,
+)
+from crawlme.ui.dashboard.jobs import BusyError, Jobs
+from crawlme.ui.dashboard.reader import list_runs, read_progress, replay_progress
 
 
 def test_crawl_args(tmp_path, monkeypatch):
-    monkeypatch.setattr(session, "ROOT", tmp_path)
-    paths = [session.session_path(name) for name in ("instagram", "reddit")]
+    monkeypatch.setattr("crawlme.ui.dashboard.crawls.ROOT", tmp_path)
+    paths = [session_path(name) for name in ("instagram", "reddit")]
     for path in paths:
         (tmp_path / path).parent.mkdir(exist_ok=True)
         (tmp_path / path).touch()
@@ -70,9 +77,9 @@ def test_job_output(tmp_path, code, state):
     jobs = Jobs()
     data = {"prompt": "goal", "seeds": "https://example.org/"}
     with (
-        patch("dashboard.jobs.subprocess.Popen") as launch,
-        patch("dashboard.jobs.Thread") as thread,
-        patch("dashboard.jobs.settings.read", return_value={"llm_api_key": "private"}),
+        patch("crawlme.ui.dashboard.jobs.subprocess.Popen") as launch,
+        patch("crawlme.ui.dashboard.jobs.Thread") as thread,
+        patch("crawlme.config.env.read", return_value={"llm_api_key": "private"}),
     ):
         jobs.start(data, tmp_path)
         with pytest.raises(BusyError):
@@ -111,7 +118,23 @@ def test_limit_defaults(monkeypatch):
     monkeypatch.setenv("ANALYZER_MAX_CHARS", "700")
     data = options()
     assert data["limits"]["domain-budget"]["default"] == DEFAULTS.domain_budget
-    assert data["analyzer_chars"] == 700
+    assert data["limits"]["analyzer-max-chars"]["default"] == 700
+    assert data["limits"]["domain-budget"]["minimum"] == 0
+    assert data["limits"]["domain-budget"]["type"] == "integer"
+    assert data["limits"]["analyzer-max-chars"]["minimum"] is None
+
+
+def test_choice_defaults(monkeypatch):
+    monkeypatch.setenv("FETCHER", "browser")
+    monkeypatch.setenv("ANALYSIS_ENABLED", "false")
+    monkeypatch.setenv("LOG_LEVEL", "warning")
+    monkeypatch.setenv("DEDUP_ENABLED", "false")  # Task-only settings ignore the environment.
+    assert options()["choice_defaults"] == {
+        "fetcher": "browser",
+        "analysis": "off",
+        "dedup": "on",
+        "log-level": "WARNING",
+    }
 
 
 def test_disabled_switches(monkeypatch, tmp_path):
@@ -120,7 +143,9 @@ def test_disabled_switches(monkeypatch, tmp_path):
     assert switches["expand-seeds"]
     fields = {"prompt": "news", "seeds": "https://example.org"}
     args = arguments({**fields, **dict.fromkeys(switches, "off")}, tmp_path)
-    for flag in ("expand-seeds", "ignore-robots", "recall"):
+    assert not switches["ignore-robots"]
+    assert "recall" not in switches
+    for flag in ("expand-seeds", "ignore-robots"):
         assert f"--no-{flag}" in args
     assert "--no-draining" not in args
 
@@ -167,6 +192,16 @@ def test_preset_overrides(tmp_path):
     assert {"--session=", "--since=", "--allowed-domains="} <= set(args)
 
 
+def test_update_preset(tmp_path):
+    data = {"prompt": "news", "seeds": "https://example.org", "update-preset": "on"}
+    with pytest.raises(ValueError):
+        arguments(data, tmp_path)
+    data["preset"] = "daily"
+    assert "--update-preset" in arguments(data, tmp_path)
+    with pytest.raises(ValueError):
+        arguments({**data, "save-preset": "copy"}, tmp_path)
+
+
 def test_preset_seed_domains(tmp_path):
     content = {"seeds": ["https://example.org"], "allowed_domains": ["example.org"]}
     data = {"preset": "daily", "prompt": "news", "seed-file": content, "allowed-domains": ""}
@@ -178,9 +213,9 @@ def test_preset_seed_domains(tmp_path):
 def test_stop_once(tmp_path):
     jobs = Jobs()
     with (
-        patch("dashboard.jobs.subprocess.Popen") as launch,
-        patch("dashboard.jobs.Thread") as thread,
-        patch("dashboard.jobs.settings.read", return_value={}),
+        patch("crawlme.ui.dashboard.jobs.subprocess.Popen") as launch,
+        patch("crawlme.ui.dashboard.jobs.Thread") as thread,
+        patch("crawlme.config.env.read", return_value={}),
     ):
         fields = {"prompt": "news", "seeds": "https://example.org"}
         jobs.start(fields, tmp_path)
@@ -204,17 +239,17 @@ def test_stop_once(tmp_path):
 
 
 def test_resume_options(tmp_path, monkeypatch):
-    monkeypatch.setattr(session, "ROOT", tmp_path)
-    path = tmp_path / session.session_path("reddit")
+    monkeypatch.setattr("crawlme.ui.dashboard.crawls.ROOT", tmp_path)
+    path = tmp_path / session_path("reddit")
     path.parent.mkdir()
     path.touch()
     runs = [{"task_id": "abc", "prompt": "news"}]
-    with patch("dashboard.reader.list_runs", return_value=runs):
+    with patch("crawlme.ui.dashboard.reader.list_runs", return_value=runs):
         args, run = resume_arguments({"task": "abc"}, tmp_path)
         assert args == ["resume", "abc", f"--result-dir={tmp_path}"]
         assert run["prompt"] == "news"
         args, _ = resume_arguments({"task": "abc", "session": ["reddit"], "log-level": "INFO"}, tmp_path)
-        assert args[-2:] == [f"--session={session.session_path('reddit')}", "--log-level=INFO"]
+        assert args[-2:] == [f"--session={session_path('reddit')}", "--log-level=INFO"]
         for data in ({"task": "missing"}, {"task": "abc", "session": ["../file"]}, {"task": "abc", "seeds": ""}):
             with pytest.raises(ValueError):
                 resume_arguments(data, tmp_path)
@@ -299,9 +334,9 @@ def test_job_progress(tmp_path):
 def test_job_identity(tmp_path):
     jobs = Jobs()
     with (
-        patch("dashboard.jobs.subprocess.Popen") as launch,
-        patch("dashboard.jobs.Thread") as thread,
-        patch("dashboard.jobs.settings.read", return_value={}),
+        patch("crawlme.ui.dashboard.jobs.subprocess.Popen") as launch,
+        patch("crawlme.ui.dashboard.jobs.Thread") as thread,
+        patch("crawlme.config.env.read", return_value={}),
     ):
         jobs.start({"prompt": "news", "seeds": "https://example.org"}, tmp_path)
         event = {"event": "task_started", "task_id": "abc", "run_dir": str(tmp_path / "chosen")}
@@ -310,7 +345,7 @@ def test_job_identity(tmp_path):
         child.returncode = 0
         worker = thread.call_args.kwargs
         worker["target"](*worker["args"])
-        with patch("dashboard.reader.read_progress", return_value={}) as read:
+        with patch("crawlme.ui.dashboard.reader.read_progress", return_value={}) as read:
             status = jobs.status()
             read.assert_called_once_with(tmp_path / "chosen", "abc")
         assert status["task_id"] == "abc"
@@ -319,7 +354,7 @@ def test_job_identity(tmp_path):
 
 def test_replay_options(tmp_path):
     run = {"task_id": "abc", "state": "COMPLETED", "goal_id": "original", "prompt": "news"}
-    with patch("dashboard.reader.list_runs", return_value=[run]):
+    with patch("crawlme.ui.dashboard.reader.list_runs", return_value=[run]):
         args, original = replay_arguments({"task": "abc", "prompt": "news"}, tmp_path)
         assert args == ["replay", "abc"]
         assert original["goal_id"] == "original"
@@ -392,9 +427,9 @@ def test_dedup_job(tmp_path):
 
     jobs = Jobs()
     with (
-        patch("dashboard.jobs.subprocess.Popen") as launch,
-        patch("dashboard.jobs.Thread") as thread,
-        patch("dashboard.jobs.settings.read", return_value={}),
+        patch("crawlme.ui.dashboard.jobs.subprocess.Popen") as launch,
+        patch("crawlme.ui.dashboard.jobs.Thread") as thread,
+        patch("crawlme.config.env.read", return_value={}),
     ):
         jobs.start(data, tmp_path, command="dedup")
         assert launch.call_args.args[0][-6:] == [
@@ -414,3 +449,19 @@ def test_dedup_job(tmp_path):
     assert status["command"] == "dedup"
     assert status["goal_id"] == "b" and status["prompt"] == "Art"
     assert "pages_fetched" not in status and "tokens_used" not in status
+
+
+def test_run_snapshot(tmp_path):
+    db = tmp_path / "run" / "db" / "crawl.db"
+    db.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(db)) as con:
+        con.executescript(DDL)
+        con.execute("INSERT INTO tasks(task_id, goal_id, state, start_at) VALUES ('abc', 'g', 'COMPLETED', '')")
+        con.commit()
+        assert list_runs(tmp_path)[0]["dedup_id"] is None
+        for snapshot in ("first", "second"):
+            con.execute("INSERT INTO dedup_snapshots VALUES (?, 'g', '', '', '', '')", (snapshot,))
+            con.commit()
+            assert list_runs(tmp_path)[0]["dedup_id"] == snapshot
+        con.execute("DROP TABLE dedup_snapshots")
+        assert list_runs(tmp_path)[0]["dedup_id"] is None

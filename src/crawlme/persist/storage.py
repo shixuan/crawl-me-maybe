@@ -154,6 +154,15 @@ CREATE TABLE IF NOT EXISTS checkpoints (
     created_at      TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS token_usage (
+    id          INTEGER PRIMARY KEY,
+    task_id     TEXT NOT NULL,
+    goal_id     TEXT NOT NULL,
+    command     TEXT NOT NULL,
+    usage_json  TEXT NOT NULL,
+    created_at  TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS events (
     seq         INTEGER PRIMARY KEY AUTOINCREMENT,
     ts          TEXT NOT NULL,
@@ -667,6 +676,14 @@ class Storage:
         cur = await self._execute_now(queries.CHECKPOINT, (checkpoint_id,))
         row = await cur.fetchone()
         return str(row[0]) if row is not None else None
+
+    # token usage --------------------------------------------------------
+
+    def save_token_usage(self, task_id: str, goal_id: str, command: str, usage: dict[str, Any]) -> None:
+        self._enqueue_write(
+            "INSERT INTO token_usage(task_id, goal_id, command, usage_json, created_at) VALUES(?, ?, ?, ?, ?)",
+            (task_id, goal_id, command, json.dumps(usage), datetime.datetime.now(datetime.timezone.utc).isoformat()),
+        )
 
     # events -------------------------------------------------------------
 

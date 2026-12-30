@@ -22,10 +22,10 @@ Prefer to kick it old school? Check out the [CLI guide](docs/cli.md).
 From the project folder, start the dashboard with Python 3.10 or later.
 
 ```bash
-python3 dashboard/serve.py
+./bin/dashboard
 ```
 
-On Windows, use `py dashboard/serve.py`. Keep the terminal open and visit [http://127.0.0.1:8765](http://127.0.0.1:8765). If prompted, click **Install**, then **Refresh** when installation finishes.
+On Windows, use `py bin/dashboard`. Keep the terminal open and visit [http://127.0.0.1:8765](http://127.0.0.1:8765). If prompted, click **Install**, then **Refresh** when installation finishes.
 
 1. Open the menu on the right and go to **Settings → Model**. Choose a provider and model, paste your API key and click **Save**.
 2. Open **New crawl**. In **Goal**, describe what you want to find and which details to collect.

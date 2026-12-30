@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from crawlme.config import DEFAULTS, Settings
+from crawlme.config import env as config_env
 
 
 @pytest.mark.parametrize("source", ["env", "dotenv"])
@@ -95,3 +96,45 @@ def test_unmarked_field(monkeypatch):
     assert cfg.future_key == "local"
     assert "future_key" not in cfg.preset_dump()
     assert "future_key" not in cfg.checkpoint_dump()
+
+
+def test_env_partial(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    path.write_text("FETCH_CONCURRENCY=invalid\n", encoding="utf-8")
+    monkeypatch.setenv("LLM_CONCURRENCY", "invalid")
+    config_env.update(path, {"feed_scrolls": "0", "fetch_timeout_read": "0.5"})
+    assert config_env.read(path) == {"fetch_concurrency": "invalid", "feed_scrolls": "0", "fetch_timeout_read": "0.5"}
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("max_pages", "2"),
+        ("llm_api_key", "secret"),
+        ("llm_base_url", "https://example.org"),
+        ("llm_model", "demo"),
+        ("fetch_timeout_read", "invalid"),
+        ("extract_timeout", "1s"),
+        ("fetch_max_retries", "1.5"),
+        ("candidate_buffer_size", "small"),
+        ("browser_storage_state", "[1]"),
+        ("user_agents", "not-json"),
+    ],
+)
+def test_env_atomic(tmp_path, name, value):
+    path = tmp_path / ".env"
+    path.write_text("FEED_SCROLLS=1\n", encoding="utf-8")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        config_env.update(path, {"feed_scrolls": "2", name: value})
+    assert path.read_bytes() == before
+
+
+def test_env_lists(tmp_path, monkeypatch):
+    path = tmp_path / ".env"
+    monkeypatch.delenv("USER_AGENTS", raising=False)
+    monkeypatch.delenv("BROWSER_STORAGE_STATE", raising=False)
+    config_env.update(path, {"user_agents": '["test"]', "browser_storage_state": "session.json"})
+    cfg = Settings(_env_file=path)
+    assert cfg.user_agents == ["test"]
+    assert cfg.browser_storage_state == ["session.json"]
