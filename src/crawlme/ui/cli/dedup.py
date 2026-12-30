@@ -41,11 +41,13 @@ async def cmd_dedup(args: argparse.Namespace) -> Report:
         result = await create_engine(pipeline).run(goal_from_row(goal_row))
         if result["status"] != "complete":
             raise ValueError(result.get("error", "dedup failed"))
+        usage = budget.dump()
+        storage.save_token_usage(task["task_id"], goal_id, "dedup", usage)
         return make_report(
             {
                 "command": "dedup",
                 "task_id": args.task_id,
-                "usage": budget.dump(),
+                "usage": usage,
                 "run_dir": run_dir,
                 "goal_id": goal_id,
                 "dedup": result,
