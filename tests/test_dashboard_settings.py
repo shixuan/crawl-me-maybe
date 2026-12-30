@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from dotenv import dotenv_values
 
-from crawlme.config import Settings, llm
+from crawlme.config import llm
 from crawlme.ui import install
 from crawlme.ui.dashboard import prefs
 
@@ -58,16 +58,39 @@ def test_prefs_limits(config):
         prefs.save(config, {"expand_search_count": "0"})
 
 
-def test_prefs_no_minimum(config, monkeypatch):
-    fields = prefs.fields(config)
-    changes = {"llm_max_output_tokens": "0", "fetch_timeout_read": "0", "fetch_max_retries": "-1"}
-    for name in changes:
-        monkeypatch.delenv(name.upper(), raising=False)
-        assert fields[name]["minimum"] is None
-    prefs.save(config, changes)
-    settings = Settings(_env_file=config)
-    assert settings.llm_max_output_tokens == settings.fetch_timeout_read == 0
-    assert settings.fetch_max_retries == -1
+@pytest.mark.parametrize(
+    "name",
+    [
+        "candidate_buffer_size",
+        "browser_max_payload_bytes",
+        "llm_max_output_tokens",
+        "llm_max_batch_chars",
+        "llm_dedup_max_chars",
+    ],
+)
+def test_positive_limits(config, name):
+    assert prefs.rules(name)["minimum"] == 1
+    prefs.save(config, {name: "1"})
+    with pytest.raises(ValueError, match=name.upper()):
+        prefs.save(config, {name: "0"})
+
+
+@pytest.mark.parametrize("name", ["feed_scrolls", "fetch_max_retries"])
+def test_nonnegative_counts(config, name):
+    assert prefs.rules(name)["minimum"] == 0
+    with pytest.raises(ValueError, match=name.upper()):
+        prefs.save(config, {name: "-1"})
+
+
+@pytest.mark.parametrize("name", ["fetch_timeout_connect", "fetch_timeout_read", "extract_timeout"])
+def test_timeout_limits(config, name):
+    assert prefs.rules(name)["exclusiveMinimum"] == 0
+    prefs.save(config, {name: "0.5"})
+    before = config.read_bytes()
+    for value in ("0", "-1", "NaN", "inf", "-inf"):
+        with pytest.raises(ValueError, match=name.upper()):
+            prefs.save(config, {"feed_scrolls": "2", name: value})
+        assert config.read_bytes() == before
 
 
 def test_prefs_update(config):

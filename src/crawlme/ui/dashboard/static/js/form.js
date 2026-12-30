@@ -49,9 +49,15 @@ export function checkboxes(container, name, items) {
   }
 }
 
-export function setNumberRules(input, { type, minimum, maximum }) {
+export function setNumberRules(input, { type, minimum, exclusiveMinimum, maximum }) {
   input.type = "number";
   input.step = type === "integer" ? "1" : "any";
   if (minimum != null) input.min = String(minimum);
   if (maximum != null) input.max = String(maximum);
+  if (exclusiveMinimum != null) {
+    const validate = () => input.setCustomValidity(input.valueAsNumber <= exclusiveMinimum
+      ? `Enter a value greater than ${exclusiveMinimum}.` : "");
+    input.addEventListener("input", validate);
+    validate();
+  }
 }

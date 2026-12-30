@@ -43,12 +43,13 @@ function settingField(name, title, field) {
   if (field.choices.length) {
     for (const choice of field.choices) control.add(new Option(choice || "provider default", choice));
     if (!field.choices.includes(field.value)) control.add(new Option(field.value, field.value));
-  } else {
+  }
+  control.value = field.value;
+  if (!field.choices.length) {
     setNumberRules(control, field);
     control.required = true;
   }
   control.name = name;
-  control.value = field.value;
   label.append(control);
   return label;
 }

@@ -47,7 +47,7 @@ def _choices(name: str) -> list[str]:
 
 def rules(name: str) -> dict[str, Any]:
     schema = _SCHEMA[name]
-    return {key: schema.get(key) for key in ("type", "minimum", "maximum")}
+    return {key: schema.get(key) for key in ("type", "minimum", "exclusiveMinimum", "maximum")}
 
 
 def fields(path: Path) -> dict[str, dict[str, Any]]:

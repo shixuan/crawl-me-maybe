@@ -87,9 +87,9 @@ class Settings(BaseSettings):
     llm_base_url: EnvOnly[str] = ""
     llm_concurrency: RuntimeOption[int] = Field(default=2, ge=1)
     # Response token ceiling, including reasoning tokens where applicable.
-    llm_max_output_tokens: RuntimeOption[int] = 16384
+    llm_max_output_tokens: RuntimeOption[int] = Field(default=16384, ge=1)
     # Split ranking batches at this text limit without truncating candidates.
-    llm_max_batch_chars: RuntimeOption[int] = 12_000
+    llm_max_batch_chars: RuntimeOption[int] = Field(default=12_000, ge=1)
     # Per-stage effort; empty leaves the provider default.
     llm_rank_reasoning_effort: RuntimeOption[str] = ""
     llm_analyze_reasoning_effort: RuntimeOption[str] = ""
@@ -97,29 +97,29 @@ class Settings(BaseSettings):
     llm_seeds_reasoning_effort: RuntimeOption[str] = ""
     llm_dedup_reasoning_effort: RuntimeOption[str] = "off"
     # Oversized dedup input is left ungrouped, never truncated.
-    llm_dedup_max_chars: RuntimeOption[int] = 100_000
+    llm_dedup_max_chars: RuntimeOption[int] = Field(default=100_000, ge=1)
 
     # --- Fetch ---
     fetch_concurrency: RuntimeOption[int] = Field(default=6, ge=1)
-    fetch_timeout_connect: RuntimeOption[float] = 10.0
-    fetch_timeout_read: RuntimeOption[float] = 30.0
-    fetch_max_retries: RuntimeOption[int] = 3
+    fetch_timeout_connect: RuntimeOption[float] = Field(default=10.0, gt=0, allow_inf_nan=False)
+    fetch_timeout_read: RuntimeOption[float] = Field(default=30.0, gt=0, allow_inf_nan=False)
+    fetch_max_retries: RuntimeOption[int] = Field(default=3, ge=0)
     # "auto" dispatches per platform; "browser" renders every candidate.
     fetcher: SharedOption[Literal["auto", "browser"]] = "auto"
     # Playwright storage-state paths; empty uses an anonymous context.
     browser_storage_state: SharedOption[Annotated[list[str], NoDecode, BeforeValidator(_session_paths)]] = []
 
     # Per-page byte cap for sub-responses held in memory before storage.
-    browser_max_payload_bytes: RuntimeOption[int] = 8 * 1024 * 1024
+    browser_max_payload_bytes: RuntimeOption[int] = Field(default=8 * 1024 * 1024, ge=1)
     # Maximum scrolls on platforms that request scrolling.
-    feed_scrolls: RuntimeOption[int] = 4
+    feed_scrolls: RuntimeOption[int] = Field(default=4, ge=0)
     user_agents: RuntimeOption[list[str]] = [DEFAULT_UA]
 
     # Timeout for each extraction or link-harvesting operation, in seconds.
-    extract_timeout: RuntimeOption[float] = 120.0
+    extract_timeout: RuntimeOption[float] = Field(default=120.0, gt=0, allow_inf_nan=False)
 
     # --- Frontier ---
-    candidate_buffer_size: RuntimeOption[int] = 2_000
+    candidate_buffer_size: RuntimeOption[int] = Field(default=2_000, ge=1)
 
     expand_seeds: SharedOption[bool] = False
     expand_seeds_count: RuntimeOption[int] = Field(default=12, ge=0)

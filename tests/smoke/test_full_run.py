@@ -381,8 +381,11 @@ def test_form_rules(dashboard_page):
 
     page = dashboard_page
 
+    expected = []
+
     def preferences(route):
         data = route.fetch().json()
+        expected.extend(data["data"])
         data["data"]["fetch_concurrency"].update(minimum=2, maximum=20)
         route.fulfill(json=data)
 
@@ -391,13 +394,16 @@ def test_form_rules(dashboard_page):
     form = page.locator("#advanced-settings")
     downloads = form.locator('[name="fetch_concurrency"]')
     expect(downloads).to_have_attribute("min", "2")
+    names = form.locator("input[name], select[name]").evaluate_all("fields => fields.map(field => field.name)")
+    assert sorted(names) == sorted(expected)
     expect(downloads).to_have_attribute("max", "20")
     expect(downloads).to_have_attribute("step", "1")
     downloads.fill("21")
     assert not downloads.evaluate("input => input.checkValidity()")
     timeout = form.locator('[name="fetch_timeout_read"]')
     expect(timeout).to_have_attribute("step", "any")
-    assert timeout.get_attribute("min") is None
+    timeout.fill("0")
+    assert not timeout.evaluate("input => input.checkValidity()")
     timeout.fill("0.5")
     assert timeout.evaluate("input => input.checkValidity()")
 

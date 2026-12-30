@@ -136,9 +136,12 @@ def test_private_settings(key):
 
 def test_checkpoint_zero_limits():
     saved = Settings(_env_file=None).checkpoint_dump()
-    saved.update(llm_max_output_tokens=0, fetch_timeout_read=0)
+    saved.update(fetch_max_retries=0, feed_scrolls=0)
     _, restored = decode_checkpoint(_snapshot(saved), "test")
-    assert restored.llm_max_output_tokens == restored.fetch_timeout_read == 0
+    assert restored.fetch_max_retries == restored.feed_scrolls == 0
+    for name in ("llm_max_output_tokens", "fetch_timeout_read"):
+        with pytest.raises(ValueError, match=name):
+            decode_checkpoint(_snapshot({**saved, name: 0}), "test")
 
 
 def test_incomplete_checkpoint():
