@@ -53,11 +53,12 @@ def load(name: str) -> dict[str, Any]:
         raise ValueError(f"Preset {name!r} contains unsupported settings: {', '.join(sorted(unsupported))}")
     if not isinstance(data.get("prompt"), str) or not data["prompt"].strip():
         raise ValueError(f"Preset {name!r} needs a prompt.")
-    try:
-        Settings(**data)
-    except ValidationError as exc:
-        errors = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors(include_input=False))
-        raise ValueError(f"Preset {name!r} contains invalid settings: {errors}") from exc
+    for key, value in data.items():
+        try:
+            Settings.field_adapter(key).validate_python(value)
+        except ValidationError as exc:
+            reason = exc.errors(include_input=False)[0]["msg"]
+            raise ValueError(f"Preset {name!r} contains invalid settings: {key}: {reason}") from exc
     return data
 
 

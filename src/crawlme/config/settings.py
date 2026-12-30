@@ -132,10 +132,14 @@ class Settings(BaseSettings):
     log_format: RuntimeOption[str] = "console"  # console | json
 
     @classmethod
+    def field_adapter(cls, name: str) -> TypeAdapter[Any]:
+        return TypeAdapter(cls.model_fields[name].rebuild_annotation())
+
+    @classmethod
     def parse_value(cls, name: str, value: str) -> Any:
         """Check one field without loading unrelated settings."""
         field = cls.model_fields[name]
-        adapter = TypeAdapter(field.rebuild_annotation())
+        adapter = cls.field_adapter(name)
         try:
             if get_origin(field.annotation) is list and NoDecode not in field.metadata:
                 return adapter.validate_json(value)
