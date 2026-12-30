@@ -246,6 +246,11 @@ def test_full_run(completed_run):
         response = client.get(f"{url}/api/run/{run}")
         response.raise_for_status()
         data = response.json()
+    (entry,) = data["token_usage"]
+    assert entry["command"] == "crawl"
+    usage = entry["usage"]
+    assert usage["by_stage"]["dedup"]["calls"] == 1
+    assert usage["used"] == sum(s["input_tokens"] + s["output_tokens"] for s in usage["by_stage"].values())
     rows = {urlsplit(row["url"]).path: row for row in data["rows"]}
     assert rows["/a"]["extracted"]["offer"]["value"] == "Free workshop"
     assert rows["/unrelated"]["classification"] == "IRRELEVANT"
@@ -291,16 +296,57 @@ def dashboard_page(completed_run):
 
 
 @pytest.mark.browser
+def test_usage_history(dashboard_page):
+    from playwright.sync_api import expect
+
+    page = dashboard_page
+
+    def history(route):
+        data = route.fetch().json()
+        entry = data["token_usage"][0]
+        data["token_usage"] = [
+            {**entry, "command": "replay"},
+            {**entry, "usage": {"used": 42}},
+        ]
+        route.fulfill(json=data)
+
+    page.route("**/api/run/**", history)
+    page.set_viewport_size({"width": 360, "height": 740})
+    page.reload()
+    page.locator("#open-usage").click()
+    expect(page.locator("#usage-total")).to_contain_text("replay")
+    expect(page.locator(".usage-stage")).to_have_count(5)
+    assert page.locator("#token-usage").evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.locator("#usage-entry-trigger").click()
+    page.locator('#usage-entry-choices [data-value="1"]').click()
+    expect(page.locator("#usage-total")).to_have_text("crawl · 42")
+    expect(page.locator(".usage-stage")).to_have_count(0)
+
+
+@pytest.mark.browser
 def test_dashboard_results(dashboard_page):
     from playwright.sync_api import expect
 
     page = dashboard_page
+    panel = page.locator("#token-usage")
+    page.locator("#open-usage").click()
+    expect(panel).to_be_visible()
+    expect(panel.locator("#usage-total")).to_contain_text("crawl")
+    stage = panel.locator(".usage-stage").filter(has_text="dedup")
+    stage.locator("summary").click()
+    expect(stage.locator("dd").last).to_have_text("1")
+    panel.get_by_role("button", name="close").click()
+    expect(panel).to_be_hidden()
     expect(page.locator("#cards > .result")).to_have_count(1)
     expect(page.locator("#cards")).to_contain_text("Open workshop")
+    page.locator("#open-filters").click()
+    expect(page.locator("#filter-dialog")).to_be_visible()
     page.locator("#when-chips button", has_text="past").click()
     expect(page.locator("#cards > .result")).to_have_count(2)
     expect(page.locator("#cards")).to_contain_text("Expired workshop")
     page.locator("#chips button", has_text="irrelevant").click()
+    page.keyboard.press("Escape")
+    expect(page.locator("#filter-dialog")).to_be_hidden()
     expect(page.locator("#cards")).to_contain_text("No workshop is offered on this page.")
 
 

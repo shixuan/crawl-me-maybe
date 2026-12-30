@@ -1,5 +1,5 @@
 import { fetchRun, fetchRuns } from "./api.js";
-import { bindActions, bindRuns, renderRuns } from "./runs.js";
+import { bindActions, bindRuns, renderRuns, showUsage } from "./runs.js";
 import { bindFilters, renderChips, showGoal } from "./filters.js";
 import { renderCards, showMessage } from "./cards.js";
 import { createComparison } from "./comparison.js";
@@ -9,6 +9,7 @@ export async function initDashboard() {
   let runs = [];
   let current = null;
   let loaded = null;
+  let stale = false;
   let request = null;
   let state = null;
   const filters = document.querySelector(".filters");
@@ -28,7 +29,7 @@ export async function initDashboard() {
   }
 
   function resultsChanged(run) {
-    return filters.hidden || loaded?.run !== run.run || loaded.ended !== run.ended ||
+    return stale || filters.hidden || loaded?.run !== run.run || loaded.ended !== run.ended ||
       loaded.analyses !== run.analyses || loaded.dedup_id !== run.dedup_id;
   }
 
@@ -41,6 +42,7 @@ export async function initDashboard() {
     const sameGoal = loaded?.run === run && state.goal?.goal_id === goalId;
     if (!sameGoal) comparison.reset();
     filters.hidden = true;
+    showUsage([]);
     showMessage("reading...", true);
     refreshRuns();
 
@@ -57,7 +59,9 @@ export async function initDashboard() {
     request = null;
     state = resultState(data, state, sameGoal);
     loaded = selected;
+    stale = false;
     showGoal(data, state, id => loadRun(run, id));
+    showUsage(data.token_usage);
     comparison.setRun(runs, run, data.rows);
     filters.hidden = false;
     update({});
@@ -112,6 +116,7 @@ export async function initDashboard() {
   }
   const page = document.querySelector('[data-page="dashboard"]');
   document.addEventListener("crawl-finished", () => {
+    stale = true;
     if (!page.hidden) openResults();
   });
   page.addEventListener("revisit", openResults);

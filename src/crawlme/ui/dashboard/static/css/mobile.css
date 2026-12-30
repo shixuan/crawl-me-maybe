@@ -33,16 +33,8 @@
   .card, .result { padding: 14px; }
   .goal-prompt { max-height: 8em; overflow-y: auto; }
   .filter-row { gap: 8px; }
-  #toggle-filters { display: block; }
-  .filters:has(#toggle-filters[aria-expanded="false"]) :is(#comparison, #chips, #when-chips, .meta-row > :not(.tally)) {
-    display: none;
-  }
+  #tally { flex-basis: 100%; }
   .filter-row.meta-row { grid-template-columns: minmax(0, 1fr); }
-  .meta-row .field:not([hidden]) {
-    display: grid;
-    grid-template-columns: 5em minmax(0, 1fr);
-    align-items: center;
-  }
   #baseline-name:empty { display: none; }
   #comparison .field { margin-left: auto; }
   .result-head, .result-sub { gap: 6px 8px; }

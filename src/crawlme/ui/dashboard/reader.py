@@ -186,6 +186,26 @@ def _result_row(item: dict[str, Any], page: dict[str, Any], today: date) -> dict
     }
 
 
+def _token_usage(con: sqlite3.Connection, goal_id: str) -> list[dict[str, Any]]:
+    """Keep each execution separate. A resume already includes its restored budget."""
+    history = []
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='token_usage'").fetchone():
+        rows = con.execute(
+            "SELECT command, created_at, usage_json FROM token_usage WHERE goal_id = ? ORDER BY id DESC", (goal_id,)
+        )
+        history = [
+            {"command": row["command"], "at": row["created_at"], "usage": json.loads(row["usage_json"])} for row in rows
+        ]
+    # Older runs only have a final total. The last checkpoint predates dedup.
+    if not any(r["command"] in ("crawl", "resume") for r in history):
+        task = con.execute("SELECT * FROM tasks WHERE goal_id = ?", (goal_id,)).fetchone()
+        if task and dict(task).get("state") == "COMPLETED":
+            total = json.loads(task["counters"] or "{}").get("tokens_used")
+            if total is not None:
+                history.append({"at": task["end_at"], "command": "crawl", "usage": {"used": total}})
+    return history
+
+
 def read_run(results_dir: Path, run: str, goal_id: str | None = None) -> dict[str, Any]:
     """Join analyses for one goal with page content, evidence and event dates."""
     if not run or run in {".", ".."} or Path(run).name != run:
@@ -236,6 +256,7 @@ def read_run(results_dir: Path, run: str, goal_id: str | None = None) -> dict[st
             "classifications": list(CLASSIFICATIONS),
             "rows": rows,
             "groups": read_groups(con, chosen),
+            "token_usage": _token_usage(con, chosen),
         }
     finally:
         con.close()

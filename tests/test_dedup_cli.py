@@ -12,6 +12,7 @@ from crawlme.goals import Goal
 from crawlme.persist import Storage
 from crawlme.runtime import Task
 from crawlme.ui.cli import _dispatch
+from crawlme.ui.dashboard.reader import read_run
 from crawlme.urls import URL
 
 
@@ -70,6 +71,12 @@ async def test_existing_results_command(tmp_path, monkeypatch, capsys, fail):
             await _dispatch(args)
     else:
         await _dispatch(args)
+    if not fail:
+        run = storage.raw_dir.parent.name
+        (entry,) = read_run(tmp_path, run, goal.goal_id)["token_usage"]
+        assert entry["command"] == "dedup"
+        assert entry["usage"]["used"] == 15
+        assert not read_run(tmp_path, run, other.goal_id)["token_usage"]
     assert calls == [True]
     out = capsys.readouterr().out
     assert "10 in / 5 out" in out

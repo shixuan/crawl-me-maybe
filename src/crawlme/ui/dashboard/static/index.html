@@ -134,8 +134,6 @@
 
       <div class="filter-row">
         <input id="q" class="search" type="search" placeholder="search results" aria-label="search titles, summaries, fields and page text" autocomplete="off">
-        <button id="toggle-filters" class="chip" type="button" aria-expanded="false"
-                aria-controls="comparison chips when-chips filter-options">filters</button>
       </div>
 
       <div id="comparison" class="filter-row" hidden>
@@ -147,41 +145,18 @@
         <span id="source-count" class="tally" role="status"></span>
       </div>
 
-      <div class="filter-row" id="chips"></div>
-      <div class="filter-row" id="when-chips"></div>
-
-      <div class="filter-row meta-row" id="filter-options">
-        <span id="tally" class="tally"></span>
-        <label class="field">
-          <span class="field-label">has</span>
-          <select id="has-field" class="select"></select>
-        </label>
-        <label class="field">
-          <span class="field-label">headline</span>
-          <select id="headline" class="select"></select>
-        </label>
-        <label class="field">
-          <span class="field-label">during</span>
-          <select id="during" class="select">
-            <option value="">any time ahead</option>
-            <option value="7">next week</option>
-            <option value="14">next two weeks</option>
-            <option value="30">next month</option>
-            <option value="90">next three months</option>
-          </select>
-        </label>
-        <label class="field">
-          <span class="field-label">sort</span>
-          <select id="sort" class="select">
-            <option value="published">published</option>
-            <option value="title">title</option>
-            <option value="ends">when it ends</option>
-          </select>
-        </label>
+      <div class="filter-row meta-row">
         <label id="goal-picker" class="field" hidden>
           <span class="field-label">goal</span>
           <select id="goal" class="select"></select>
         </label>
+      </div>
+      <div class="filter-row">
+        <span id="tally" class="tally"></span>
+        <div class="result-actions">
+          <button id="open-filters" class="action" type="button" aria-haspopup="dialog" aria-controls="filter-dialog">filters</button>
+          <button id="open-usage" class="action" type="button" aria-haspopup="dialog" aria-controls="token-usage" hidden>token usage</button>
+        </div>
       </div>
     </div>
 
@@ -468,6 +443,56 @@
       <button type="submit" class="action" disabled>dedup</button>
     </footer>
   </form>
+</dialog>
+
+<dialog id="filter-dialog" aria-labelledby="filter-title">
+  <header>
+    <h2 id="filter-title" class="card-title">filters</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div class="filter-row" id="chips"></div>
+  <div class="filter-row" id="when-chips"></div>
+
+  <div class="filter-row meta-row" id="filter-options">
+    <label class="field">
+      <span class="field-label">has</span>
+      <select id="has-field" class="select"></select>
+    </label>
+    <label class="field">
+      <span class="field-label">headline</span>
+      <select id="headline" class="select"></select>
+    </label>
+    <label class="field">
+      <span class="field-label">during</span>
+      <select id="during" class="select">
+        <option value="">any time ahead</option>
+        <option value="7">next week</option>
+        <option value="14">next two weeks</option>
+        <option value="30">next month</option>
+        <option value="90">next three months</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="field-label">sort</span>
+      <select id="sort" class="select">
+        <option value="published">published</option>
+        <option value="title">title</option>
+        <option value="ends">when it ends</option>
+      </select>
+    </label>
+  </div>
+</dialog>
+
+<dialog id="token-usage" aria-labelledby="usage-title">
+  <header>
+    <h2 id="usage-title" class="card-title">token usage</h2>
+    <form method="dialog"><button class="action" aria-label="close">×</button></form>
+  </header>
+  <div id="usage-history" hidden>
+    <select id="usage-entry" aria-label="usage by execution"></select>
+  </div>
+  <div id="usage-total"></div>
+  <div id="usage-breakdown"></div>
 </dialog>
 
 <dialog id="compare-dialog" aria-labelledby="compare-title">

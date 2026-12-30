@@ -1,3 +1,4 @@
+import { openDialog } from "./dialog.js";
 import { escape, when, WHEN_LABELS } from "./format.js";
 import { TITLE_KEY, ANY_FIELD } from "./results.js";
 import { bindSelect } from "./select.js";
@@ -68,11 +69,8 @@ export function showGoal(data, state, chooseGoal) {
 }
 
 export function bindFilters(update) {
-  document.querySelectorAll(".filters select").forEach(select => bindSelect(select));
-  const filters = $("#toggle-filters");
-  filters.onclick = () => {
-    filters.setAttribute("aria-expanded", String(filters.getAttribute("aria-expanded") !== "true"));
-  };
+  document.querySelectorAll(".filters select, #filter-dialog select").forEach(select => bindSelect(select));
+  $("#open-filters").onclick = () => openDialog($("#filter-dialog"));
   $("#q").oninput = e => update({ query: e.target.value });
   $("#has-field").onchange = e => update({ hasField: e.target.value });
   $("#sort").onchange = e => update({ sort: e.target.value });

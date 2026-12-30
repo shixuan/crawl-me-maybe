@@ -54,6 +54,9 @@ export function bindRuns(refresh) {
 
 export function bindActions(currentRun) {
   const actions = $("#run-actions");
+  const usage = $("#open-usage");
+  usage.addEventListener("click", () => bindSelect($("#usage-entry")), { once: true });
+  usage.onclick = () => openDialog($("#token-usage"));
   document.addEventListener("click", event => {
     if (!actions.contains(event.target)) actions.open = false;
   });
@@ -121,4 +124,49 @@ function syncForce(form) {
     force.checked = reextract.checked || previousForce;
     force.disabled = reextract.checked;
   };
+}
+
+function usageStats(usage) {
+  const stats = [
+    ["input", usage.input_tokens], ["output", usage.output_tokens],
+    ["cached input", usage.cached_input_tokens], ["thinking", usage.reasoning_tokens],
+    ["calls", usage.calls],
+  ];
+  return '<dl class="usage-stats">' + stats.map(([label, count]) =>
+    `<div><dt>${label}</dt><dd>${Number(count).toLocaleString()}</dd></div>`).join("") + "</dl>";
+}
+
+function renderUsage({ command, usage }) {
+  const total = Number(usage.used);
+  const label = command === "resume" ? "resume · cumulative" : command;
+  $("#usage-total").textContent = label + " · " + total.toLocaleString();
+  const breakdown = $("#usage-breakdown");
+  if (!usage.by_stage) {
+    breakdown.textContent = "This run saved only the crawl total.";
+    return;
+  }
+  const stages = Object.entries(usage.by_stage).map(([name, stats]) => ({
+    name, stats, used: Number(stats.input_tokens) + Number(stats.output_tokens),
+  })).sort((a, b) => b.used - a.used);
+  breakdown.innerHTML = usageStats(usage) + stages.map(({ name, stats, used }) => {
+    const share = total ? 100 * used / total : 0;
+    return `<details class="usage-stage">
+      <summary><span>${escape(name)}</span>
+        <progress aria-hidden="true" max="100" value="${share}"></progress>
+        <span>${share.toFixed(1)}%</span><strong>${used.toLocaleString()}</strong>
+      </summary>
+      ${usageStats(stats)}
+    </details>`;
+  }).join("");
+}
+
+export function showUsage(history = []) {
+  $("#open-usage").hidden = !history.length;
+  if (!history.length) return;
+  const select = $("#usage-entry");
+  $("#usage-history").hidden = history.length < 2;
+  select.replaceChildren(...history.map(({ command, at }, index) =>
+    new Option(`${command} · ${when(at)} · #${history.length - index}`, index)));
+  select.onchange = () => renderUsage(history[select.selectedIndex]);
+  renderUsage(history[0]);
 }
