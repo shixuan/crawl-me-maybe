@@ -1,5 +1,7 @@
 # Changelog
 
+> **Upgrading from 0.9.0?** Finish any crawls with `http` checkpoints before upgrading. The CLI entry point moved and the `http` fetcher was renamed to `auto`. See the [upgrade steps](cli.md#upgrading-from-090).
+
 ## [0.9.0](https://github.com/shixuan/crawl-me-maybe/compare/v0.8.5...v0.9.0) (2026-12-21)
 
 

@@ -299,3 +299,26 @@ If you set an option in multiple places, the leftmost source takes priority.
 **CLI flags → preset → shell environment → `.env` → built-in defaults**
 
 `crawl run --preset` uses your current model and reasoning settings. `crawl resume` keeps the original ones. Both use your current API credentials.
+
+## Troubleshooting
+
+### Upgrading from 0.9.0
+
+If you need to resume a crawl whose checkpoint uses the old default fetcher (`http`), finish it with the previous version before upgrading. The new version cannot resume those checkpoints or extract presets from them. You can still view saved results.
+
+After pulling the changes, activate your existing virtual environment and run these commands from the project folder to refresh the `crawl` entry point. This also fixes an import error mentioning `crawlme.cli`.
+
+```bash
+python -m pip install -e .
+crawl --help
+```
+
+The automatic fetcher is now called `auto`. It still chooses HTTP or a browser for each URL. Update any explicit uses of the old name.
+
+| Where | Old | New |
+|---|---|---|
+| Scripts | `--fetcher http` | `--fetcher auto` |
+| Shell or `.env` | `FETCHER=http` | `FETCHER=auto` |
+| `.crawlme/presets/*.json` | `"fetcher": "http"` | `"fetcher": "auto"` |
+
+Leave `browser` unchanged.
